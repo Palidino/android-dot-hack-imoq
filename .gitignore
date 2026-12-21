@@ -1,0 +1,17 @@
+# Build output.
+port/android/build/
+piney_apples/target/
+
+# The game disc and anything extracted from it.
+disc/
+*.iso
+
+# HD texture packs (PCSX2 replacements: not ours to publish).
+hd_textures.*
+hd/
+
+# The signing key made by port/android/build.sh when there is none.
+port/android/debug.keystore
+
+# macOS folder metadata.
+.DS_Store

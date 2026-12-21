@@ -1,0 +1,82 @@
+# .hack//Infection for Android
+
+A native Android port of **.hack//Infection** (PS2, 2002), played from your
+own copy of the game with a physical gamepad, built as an **APK** for arm64
+phones, tablets and Android TV boxes.
+
+There is no emulation here. The game runs on
+[piney apples](https://github.com/Toyz/piney_apples), a Rust rewrite of the
+.hack games' engine that plays the original disc. This is the Switch port
+(itself the [Vita port](https://github.com/Palidino/dot_hack_imoq)) moved
+to Android: the same engine and drawing code, with OpenGL ES 3, AAudio and
+NativeActivity around it. No game data ships with it: the game is read from
+your disc image at run time.
+
+## Status
+
+Early. On the Android emulator (arm64, Android 17): the logos, movies, the
+title, New Game into the opening, and Mac Anu with models, shadows and the
+HUD, with sound, at the game's own frame rate. Not yet tried on a phone or
+with a real controller (the emulator's gamepad key events work).
+
+- Widescreen in The World, cutscenes, the title and menus, up to 16:9
+  (wider phones get black bars at the sides)
+- HD textures from a PCSX2 pack, only on GPUs with S3TC (few phones)
+- No touch controls: a USB or Bluetooth gamepad is needed
+
+If something goes wrong, `log.txt` in the app's folder (and `adb logcat -s
+android-step`) says how far it got.
+
+## What you need
+
+- An arm64 Android 8.0+ device with OpenGL ES 3.0, and a gamepad
+- A disc image (`.iso`) of the North American **.hack//Infection**
+  (SLUS-20267), dumped from a disc you own (about 2.6 GB)
+- About 2.7 GB free
+
+## Building
+
+On macOS (Linux should work the same):
+
+1. Rust with the Android target: `rustup target add aarch64-linux-android`.
+2. The Android SDK with an NDK, build-tools and a platform (Android
+   Studio's SDK Manager, or `sdkmanager "ndk;26.1.10909125"
+   "build-tools;36.1.0" "platforms;android-34"`), at `ANDROID_HOME`
+   (default `~/Library/Android/sdk`).
+3. A JDK (for `keytool`) and `ffmpeg`.
+4. Build:
+
+   ```sh
+   sh port/android/build.sh
+   ```
+
+   This writes `port/android/build/dothack-infection.apk`. The first build
+   makes a signing key, `port/android/debug.keystore`; keep it to install
+   newer builds over the old one.
+
+## Installing
+
+1. Install the APK: `adb install -r port/android/build/dothack-infection.apk`
+   (or `sh port/android/build.sh install`), or copy it to the device and
+   open it.
+2. Start the app once (it makes its folder), then copy your disc image
+   into it:
+
+   ```sh
+   adb push infection.iso /sdcard/Android/data/net.pineyapples.dothack/files/infection.iso
+   ```
+
+   Over USB the folder is `Android/data/net.pineyapples.dothack/files/` on
+   the device's storage. Any one `.iso` there is used.
+3. Connect your controller and start **.hack//Infection**.
+
+The first start makes the data it needs from your disc image (in `piney/`
+in the same folder). Saves go in `card/` there. Uninstalling the app
+deletes that folder, saves included: copy `card/` out first.
+
+## Controls
+
+By position, as on a PS2 pad: the bottom face button is Cross, right
+Circle, left Square, top Triangle; bumpers L1 / R1, triggers L2 / R2, stick
+clicks L3 / R3, Start and Select (or Back / View). **L1 + R1 + Select +
+Start** quits.

@@ -1,0 +1,284 @@
+// android-step's side of NativeActivity, through the NDK's
+// android_native_app_glue: the window's comings and goings handed to Rust,
+// physical gamepads read into one pad, the app's folders and assets.
+//
+// Everything here runs on the glue's thread, which is also the one the game
+// is drawn on: android_main calls the Rust runner, and the runner calls
+// glue_poll once a frame (and while it waits), which runs the activity's
+// commands and input events.
+
+#include <android/asset_manager.h>
+#include <android/input.h>
+#include <android/keycodes.h>
+#include <android/log.h>
+#include <android/native_activity.h>
+#include <android/native_window.h>
+#include <android/window.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "android_native_app_glue.h"
+
+// Rust's side (main.rs / present.rs).
+extern void android_step_main(void);
+extern void android_step_window_ready(ANativeWindow *window);
+extern void android_step_window_lost(void);
+extern void android_step_window_resized(ANativeWindow *window);
+
+// The pad's buttons as glue_pad_read gives them (present.rs maps them to
+// the PS2's): by position, as Android's gamepad keys are named (A the
+// bottom face button, Y the top).
+enum {
+    PAD_A = 1 << 0,
+    PAD_B = 1 << 1,
+    PAD_X = 1 << 2,
+    PAD_Y = 1 << 3,
+    PAD_L1 = 1 << 4,
+    PAD_R1 = 1 << 5,
+    PAD_L2 = 1 << 6,
+    PAD_R2 = 1 << 7,
+    PAD_L3 = 1 << 8,
+    PAD_R3 = 1 << 9,
+    PAD_START = 1 << 10,
+    PAD_SELECT = 1 << 11,
+    PAD_UP = 1 << 12,
+    PAD_DOWN = 1 << 13,
+    PAD_LEFT = 1 << 14,
+    PAD_RIGHT = 1 << 15,
+};
+
+static struct android_app *app;
+static int resumed;
+static int has_window;
+
+// Buttons held as keys, and the axes last reported: the sticks (x, y,
+// -1..1, down positive), the triggers (0..1) and the hat (-1, 0, 1).
+static uint32_t keys;
+static float lx, ly, rx, ry, lt, rt, hat_x, hat_y;
+// Whether the right stick came as RX / RY (some pads) rather than Z / RZ.
+static int right_as_rxy;
+// A gamepad has been seen (for the log).
+static int seen_pad;
+
+static uint32_t key_bit(int32_t code) {
+    switch (code) {
+    case AKEYCODE_BUTTON_A: return PAD_A;
+    case AKEYCODE_BUTTON_B: return PAD_B;
+    case AKEYCODE_BUTTON_X: return PAD_X;
+    case AKEYCODE_BUTTON_Y: return PAD_Y;
+    case AKEYCODE_BUTTON_L1: return PAD_L1;
+    case AKEYCODE_BUTTON_R1: return PAD_R1;
+    case AKEYCODE_BUTTON_L2: return PAD_L2;
+    case AKEYCODE_BUTTON_R2: return PAD_R2;
+    case AKEYCODE_BUTTON_THUMBL: return PAD_L3;
+    case AKEYCODE_BUTTON_THUMBR: return PAD_R3;
+    case AKEYCODE_BUTTON_START: return PAD_START;
+    case AKEYCODE_MENU: return PAD_START;
+    case AKEYCODE_BUTTON_SELECT: return PAD_SELECT;
+    // Some pads' select / view / back button, and the phone's back: kept
+    // from the activity (which would close), and SELECT to the game.
+    case AKEYCODE_BACK: return PAD_SELECT;
+    case AKEYCODE_DPAD_UP: return PAD_UP;
+    case AKEYCODE_DPAD_DOWN: return PAD_DOWN;
+    case AKEYCODE_DPAD_LEFT: return PAD_LEFT;
+    case AKEYCODE_DPAD_RIGHT: return PAD_RIGHT;
+    // Generic pads' numbered buttons, as Android names those it has no
+    // layout for: the PS2's order.
+    case AKEYCODE_BUTTON_1: return PAD_X;
+    case AKEYCODE_BUTTON_2: return PAD_A;
+    case AKEYCODE_BUTTON_3: return PAD_B;
+    case AKEYCODE_BUTTON_4: return PAD_Y;
+    default: return 0;
+    }
+}
+
+static int32_t on_input(struct android_app *a, AInputEvent *event) {
+    (void)a;
+    int32_t source = AInputEvent_getSource(event);
+    switch (AInputEvent_getType(event)) {
+    case AINPUT_EVENT_TYPE_KEY: {
+        uint32_t bit = key_bit(AKeyEvent_getKeyCode(event));
+        if (!bit) {
+            return 0;
+        }
+        if ((source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD && !seen_pad) {
+            seen_pad = 1;
+            __android_log_print(ANDROID_LOG_INFO, "android-step", "gamepad: first button (device %d)", AInputEvent_getDeviceId(event));
+        }
+        int32_t action = AKeyEvent_getAction(event);
+        if (action == AKEY_EVENT_ACTION_DOWN) {
+            keys |= bit;
+        } else if (action == AKEY_EVENT_ACTION_UP) {
+            keys &= ~bit;
+        }
+        return 1;
+    }
+    case AINPUT_EVENT_TYPE_MOTION: {
+        if ((source & AINPUT_SOURCE_JOYSTICK) != AINPUT_SOURCE_JOYSTICK) {
+            return 0;
+        }
+        lx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_X, 0);
+        ly = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Y, 0);
+        float z = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_Z, 0);
+        float rz = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RZ, 0);
+        float axrx = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RX, 0);
+        float axry = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RY, 0);
+        if (!right_as_rxy && z == 0 && rz == 0 && (axrx != 0 || axry != 0)) {
+            right_as_rxy = 1;
+        }
+        if (right_as_rxy) {
+            rx = axrx;
+            ry = axry;
+        } else {
+            rx = z;
+            ry = rz;
+        }
+        float l = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_LTRIGGER, 0);
+        float r = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_RTRIGGER, 0);
+        float brake = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_BRAKE, 0);
+        float gas = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_GAS, 0);
+        lt = fmaxf(l, brake);
+        rt = fmaxf(r, gas);
+        hat_x = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
+        hat_y = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
+        return 1;
+    }
+    default:
+        return 0;
+    }
+}
+
+static void on_cmd(struct android_app *a, int32_t cmd) {
+    switch (cmd) {
+    case APP_CMD_INIT_WINDOW:
+        if (a->window) {
+            has_window = 1;
+            android_step_window_ready(a->window);
+        }
+        break;
+    case APP_CMD_TERM_WINDOW:
+        // Before this returns the surface on it must be gone.
+        has_window = 0;
+        android_step_window_lost();
+        break;
+    case APP_CMD_WINDOW_RESIZED:
+    case APP_CMD_CONFIG_CHANGED:
+    case APP_CMD_CONTENT_RECT_CHANGED:
+        // Turned, or the window's size changed: a surface of the new size.
+        if (has_window && a->window) {
+            android_step_window_resized(a->window);
+        }
+        break;
+    case APP_CMD_RESUME:
+        resumed = 1;
+        break;
+    case APP_CMD_PAUSE:
+        resumed = 0;
+        // Nothing held while away.
+        keys = 0;
+        lx = ly = rx = ry = lt = rt = hat_x = hat_y = 0;
+        break;
+    default:
+        break;
+    }
+}
+
+// The activity's commands and input so far. With `block`, also waits
+// (asleep) while the app has no window or is paused, until it is back.
+// Returns 1 when the system has asked the app to end.
+int glue_poll(int block) {
+    for (;;) {
+        int waiting = block && !(has_window && resumed);
+        struct android_poll_source *source = NULL;
+        int events;
+        int id = ALooper_pollOnce(waiting ? -1 : 0, NULL, &events, (void **)&source);
+        if (id >= 0 && source) {
+            source->process(app, source);
+        }
+        if (app->destroyRequested) {
+            return 1;
+        }
+        if (id < 0 && !(block && !(has_window && resumed))) {
+            return 0;
+        }
+    }
+}
+
+// Whether the app is showing and running (window there, resumed).
+int glue_active(void) {
+    return has_window && resumed;
+}
+
+// The pad: buttons (the PAD_ bits, the hat and triggers folded in) and the
+// sticks as x, y, x, y in -1..1.
+void glue_pad_read(uint32_t *buttons, float *sticks) {
+    uint32_t b = keys;
+    if (hat_x < -0.5f) b |= PAD_LEFT;
+    if (hat_x > 0.5f) b |= PAD_RIGHT;
+    if (hat_y < -0.5f) b |= PAD_UP;
+    if (hat_y > 0.5f) b |= PAD_DOWN;
+    if (lt > 0.4f) b |= PAD_L2;
+    if (rt > 0.4f) b |= PAD_R2;
+    *buttons = b;
+    sticks[0] = lx;
+    sticks[1] = ly;
+    sticks[2] = rx;
+    sticks[3] = ry;
+}
+
+// The app's own folder on shared storage
+// (/storage/emulated/0/Android/data/<package>/files): no permission needed,
+// reachable by adb and over USB.
+const char *glue_external_dir(void) {
+    return app->activity->externalDataPath;
+}
+
+// The app's private folder, for when shared storage is not there.
+const char *glue_internal_dir(void) {
+    return app->activity->internalDataPath;
+}
+
+// An asset of the APK, read whole into a malloc'd buffer (glue_free it);
+// NULL when it is not there.
+void *glue_asset(const char *name, size_t *len) {
+    AAsset *asset = AAssetManager_open(app->activity->assetManager, name, AASSET_MODE_BUFFER);
+    if (!asset) {
+        return NULL;
+    }
+    off_t n = AAsset_getLength(asset);
+    void *buf = malloc((size_t)n);
+    if (buf && AAsset_read(asset, buf, (size_t)n) != n) {
+        free(buf);
+        buf = NULL;
+    }
+    AAsset_close(asset);
+    *len = (size_t)n;
+    return buf;
+}
+
+void glue_free(void *p) {
+    free(p);
+}
+
+// The activity closed (back to the launcher).
+void glue_finish(void) {
+    ANativeActivity_finish(app->activity);
+}
+
+void android_main(struct android_app *a) {
+    app = a;
+    a->onAppCmd = on_cmd;
+    a->onInputEvent = on_input;
+    // Full screen, and the screen kept on: a pad's input does not count as
+    // touching it.
+    ANativeActivity_setWindowFlags(a->activity, AWINDOW_FLAG_FULLSCREEN | AWINDOW_FLAG_KEEP_SCREEN_ON, 0);
+    // The window first: the runner draws its splash at once.
+    while (!(has_window && resumed)) {
+        if (glue_poll(1)) {
+            return;
+        }
+    }
+    android_step_main();
+}

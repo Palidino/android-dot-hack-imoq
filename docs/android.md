@@ -1,0 +1,128 @@
+# The Android port: how it fits together
+
+How the APK is built and what each piece is for. README.md covers building
+and installing it as a player.
+
+## The runner
+
+`piney_apples/crates/android-step` is `crates/switch-step` (the Switch
+runner, itself the Vita's `vita-step`) moved to Android. The engine crates
+are unchanged (piney_apples is a copy of switch-dothack's, which matches the
+Vita's). It builds as `libdothack.so`, loaded by Android's own
+`NativeActivity`: the APK has no Java or Kotlin of its own.
+
+| File | From the Switch | Android changes |
+| --- | --- | --- |
+| `main.rs` | yes | the app's folder for every path (`data`), the disc found there, `ANativeActivity_onCreate` / `android_step_main` entries; the activity's events handled while the port data is made and the game boots; the view taken each frame (the surface can change size) |
+| `game.rs` | yes | the boot waited for with the activity's events handled |
+| `gl_draw.rs`, `gl_models.rs`, `gl_shadows.rs`, `movie.rs` | yes | their GL from `gles.rs` instead of `extern "C"` blocks; `gl_draw`'s wide picture centred on the frame rather than from the window's left (see Widescreen) |
+| `bench.rs`, `check.rs`, `hd.rs`, `watch.rs` | yes | paths in the app's folder; HD textures need S3TC; the watcher a Rust thread |
+| `gles.rs` | new | desktop GL on GLES 3 (below) |
+| `present.rs` | rewritten | EGL (GLES 3) on the activity's window, the surface made and let go as the window comes and goes, the pad, the frame clock, the splash from the APK's assets, the log |
+| `sound.rs` | rewritten | AAudio (blocking writes of 512-frame grains, low-latency, usage GAME); reopened when the output changes; paused while the app is away; thread priorities by `setpriority` instead of core pins |
+| `glue/android_native_app_glue.c` | NDK | the NDK's glue, its thread's stack raised to 16 MB (the game is drawn on it) |
+| `glue/android_glue.c` | new | the activity's commands to Rust, gamepad keys and axes into one pad, the app's folders, assets |
+
+`build.rs` compiles the glue with the NDK's clang (the `cc` crate), renames
+the glue's `ANativeActivity_onCreate` (main.rs exports the real one, which
+a cdylib's export list keeps), links `android log EGL GLESv3 aaudio`, and
+links for 16 KB pages. `main.rs` is `#![cfg(target_os = "android")]`, so a
+desktop `cargo build --workspace` builds an empty crate.
+
+Threads: the glue's (drawing, GL, the activity's events; the frame loop
+runs inside `android_main`), the game's step, the mixer, the movie decoder
+and its slice helper, the port data's (first start), `log` and `watch`.
+
+## GL: `gles.rs`
+
+The drawing code is the Switch's, which ran on a compatibility-profile
+desktop GL context: GL 1.x fixed function for the batch's triangles and
+GLSL 1.20 shaders for models, shadows and movies. Android has only GLES.
+Rather than rewrite `gl_draw`, its files `use crate::gles::*`, which has
+every GL function they call with the signatures they declared:
+
+- Most go straight to `libGLESv3`.
+- Fixed function is kept as state: `glEnableClientState` and the
+  `gl*Pointer`s (with the array buffer bound at the time), `glMatrixMode` /
+  `glLoadIdentity` / `glTranslatef`, `glTexEnvi(GL_TEXTURE_ENV_MODE)`,
+  `glAlphaFunc`, `glEnable` / `glDisable` of `GL_TEXTURE_2D` and
+  `GL_ALPHA_TEST`. A `glDrawArrays` / `glDrawElements` with no program of
+  the caller's bound draws with the shim's own program: the arrays at
+  attributes 13-15 (above the runner's 0-5), projection x modelview as one
+  uniform, the texture stage (modulate / replace / decal) and alpha test
+  (compared on 8-bit values) as a vec4. Its attributes are turned off
+  before a draw of the caller's own programs.
+- `glUseProgram` is tracked and bound lazily (at a draw or a uniform).
+- `glShaderSource` turns a `#version 120` source into GLSL ES 3.00:
+  `#version 300 es`, high precision, `attribute` / `varying` by `#define`,
+  `gl_FragColor` and `texture2D(` renamed in the text.
+- `glClearDepth` is `glClearDepthf`.
+
+The skin shader asks for 448 uniform vectors (`u_nodes[256]`,
+`u_bones[192]`). GLES 3 promises only 256; the emulator gives 1024, Mali
+1024, many Adrenos 256. Where the program does not link, `models_ready()`
+is false and the batch places models on the CPU, as before GPU models
+(slower; the log says `models on the GPU: false` and why).
+
+## Window, input, timing
+
+- Surface: GLES 3, RGBA8, depth 24, stencil 8. Drawn at most 1080 lines
+  (`720p` flag file: 720), `ANativeWindow_setBuffersGeometry`, scaled up
+  by the display. Remade when the window changes size (turned, resized),
+  let go when the window goes (`APP_CMD_TERM_WINDOW`); the context and
+  all GPU objects stay.
+- While the app has no window or is paused, `present::poll` sleeps in the
+  looper, so the game's thread waits on its frame channel; the mixer
+  pauses the stream.
+- Pad: keys `BUTTON_A/B/X/Y` (bottom/right/left/top) as Cross / Circle /
+  Square / Triangle, L1/R1, L2/R2 (keys or the trigger axes past 0.4,
+  `LTRIGGER`/`BRAKE`, `RTRIGGER`/`GAS`), `THUMBL/R` L3/R3, `START` (and
+  `MENU`), `SELECT` (and `BACK`, kept from closing the activity), the D-pad
+  keys or the hat. Sticks `X`/`Y` and `Z`/`RZ` (or `RX`/`RY` on pads that
+  send those), squared from round as on the Switch. All pads are read as
+  one. L1 + R1 + SELECT + START quits.
+- Frame clock: phones refresh at 60, 90 or 120 Hz, so the swap interval
+  cannot pace the game as on the consoles. `present::swap` sleeps to each
+  frame's time (`rate` / 59.94 s after the last, restarting after a
+  hitch) and swaps with interval 1.
+
+## Widescreen
+
+The wide picture (The World, cutscenes, the title and menus) spans at most
+16:9, centred, black beyond. The Switch and Vita screens are 16:9, where it
+was checked; phones are often 20:9 or wider, where the scenes' backdrops
+end and the left edge showed black (the emulator, 2833 x 1344). `Viewport::
+wide` is the wide picture's size, centred on the frame (it was the window
+from x = 0).
+
+## Folders
+
+`/storage/emulated/0/Android/data/net.pineyapples.dothack/files/`
+(`externalDataPath`; no storage permission, reachable by `adb push` and
+over USB), else the app's private folder: `infection.iso` (or any one
+`.iso`), `piney/`, `card/`, `log.txt` (also logcat, tag `android-step`),
+`watch.txt`, `hd/`, and the flag files: the Switch's (`narrow`, `opening`,
+`town`, `playtown`, `field`, `story` + `pads.txt`, `shot`, `noreads`,
+`noshadows`, `bench`, `finish`, `gpuskip`, `nohd`, `hdfull`) and `720p`.
+
+## HD textures
+
+As on the Switch (`hd.rs`, a PCSX2 pack's `.zip` / `.rar` in `hd/`), but
+only where the GPU has `GL_EXT_texture_compression_s3tc` (the packs are
+DXT5): few phone GPUs do. Not tried yet on a device that does.
+
+## The APK
+
+`port/android/build.sh`: cargo for `aarch64-linux-android` (API 26, for
+AAudio) with the NDK's clang as linker, `llvm-strip --strip-debug`, ffmpeg
+for the splash (raw RGB 1280 x 720, an asset), icon and TV banner, then
+`aapt2 compile` / `link` against the newest platform's `android.jar`, the
+library zipped in uncompressed, `zipalign -P 16`, `apksigner` with
+`port/android/debug.keystore` (made by keytool on first build, gitignored:
+keep it to install updates over an installed copy). No Gradle.
+
+Manifest: `android.app.NativeActivity`, `hasCode=false`, landscape
+(`sensorLandscape`), full screen, `isGame`, gamepad and leanback features
+optional (it lists on Android TV too), GLES 3 required, minSdk 26.
+Large screens on Android 16+ may ignore the fixed orientation and
+letterbox (the emulator's Pixel 10 Pro XL image did, until rotated).

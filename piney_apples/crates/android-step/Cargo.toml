@@ -1,0 +1,43 @@
+[package]
+name = "android-step"
+version = "0.1.0"
+description = "Runs Infection's Session on Android (a NativeActivity): each game frame batched on the CPU and drawn with OpenGL ES 3, played with a physical gamepad."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+# src/main.rs is the library (NativeActivity loads it), not a program.
+autobins = false
+
+[dependencies]
+piney-data.workspace = true
+piney-desktop.workspace = true
+piney-input.workspace = true
+piney-draw.workspace = true
+piney-game = { path = "../piney-game", default-features = false }
+# The game's sound, rendered by android-step's own thread into AAudio.
+piney-audio = { path = "../piney-audio", default-features = false }
+# Movies: their pictures shown from the decoder's planes.
+piney-mpeg.workspace = true
+# bench.rs times a Mat4 product.
+glam.workspace = true
+# The disc's port data (its event scripts and tables), made on the
+# console from the disc at the first boot, as the desktop launcher makes it.
+piney-build = { path = "../piney-build" }
+# HD textures (src/hd.rs): PCSX2 names its texture pack's files by XXH3.
+xxhash-rust = { version = "0.8", features = ["xxh3"] }
+# ... and reads packs as they are downloaded: .zip (deflate) and .rar
+# (RAR5), both pure Rust.
+miniz_oxide = "0.8"
+rar-codec = "0.4"
+
+[build-dependencies]
+# glue/: the NDK's android_native_app_glue and android-step's own C.
+cc = "1"
+
+[lib]
+# libdothack.so, loaded by the APK's NativeActivity
+# (port/android/build.sh). Only for Android: elsewhere build.rs skips the
+# glue and nothing links it.
+name = "dothack"
+crate-type = ["cdylib"]
+path = "src/main.rs"

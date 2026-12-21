@@ -1,0 +1,48 @@
+# android-dothack
+
+Porting .hack//Infection (PS2, SLUS-20267) to Android as an APK, from the
+Switch port in `../switch-dothack` (itself from `../vita-dothack`). The game
+logic is piney_apples (`piney_apples/`, a copy of switch-dothack's); the
+Android runner is its crate `crates/android-step` (made from
+`crates/switch-step`). README.md is the public overview; docs/android.md
+how it fits together.
+
+## State (2026-12-21)
+
+- `sh port/android/build.sh [install]` ->
+  `port/android/build/dothack-infection.apk` (~18 MB). NativeActivity, no
+  Java, no Gradle (aapt2 / zipalign / apksigner from the SDK). Stable Rust
+  1.100 + `aarch64-linux-android`, NDK 26.1, platform android-36.1 jar
+  (newest found), minSdk 26, targetSdk 34.
+- Physical gamepads only (the user's choice: no touch controls).
+- GL: `gles.rs` carries the Switch's desktop-GL calls onto GLES 3 (fixed
+  function emulated with one shader, GLSL 1.20 translated to ES 3.00).
+- Checked on the emulator (`Pixel_10_Pro_XL_2`, Android 17 arm64, 16 KB
+  pages; `-gpu host`, GL is Apple's through the emulator's translator):
+  logos, movies, title (START / D-pad / A sent by `adb shell input gamepad
+  keyevent`), New Game into the opening, `playtown` flag into Mac Anu
+  (models on the GPU, 16,500 shadow volumes per 300 frames, HUD wide), home
+  and back (surface remade, game carried on), rotation (surface remade).
+  No GL errors in logcat. Not tried: a phone, a real controller, the
+  sticks and triggers (no axis events from `adb input`), the quit combo,
+  HD textures (the emulator has no S3TC), long play.
+- The disc for testing: `../vita-dothack/disc/infection.iso`, pushed with
+  `adb push ... /sdcard/Android/data/net.pineyapples.dothack/files/`.
+- The emulator's image counts as a large screen: Android ignores the fixed
+  landscape and letterboxes; rotate it (`adb shell settings put system
+  accelerometer_rotation 0; ... user_rotation 1`) to test landscape.
+
+## Next
+
+1. A real phone with a real controller: sticks, triggers, buttons by
+   position, frame pacing at 90 / 120 Hz, Adreno's 256 uniform vectors
+   (skin shader may not link: CPU models fallback).
+2. A message on screen when the disc is missing (now only a red screen and
+   the log).
+3. Performance on a mid-range phone; the client-array draws upload the
+   vertex range per draw (a per-frame VBO could save that).
+
+## Synced from switch-dothack
+
+- 2026-12-21: made from switch-dothack 1209d32 (piney_apples copied as it
+  was there; switch-step and vita-step kept in the workspace for syncing).

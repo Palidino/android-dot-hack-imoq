@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- .hack//Infection on Android: a NativeActivity with no Java of its own;
+     the game is libdothack.so (piney_apples/crates/android-step). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="net.pineyapples.dothack"
+    android:versionCode="1"
+    android:versionName="0.1.0">
+
+    <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
+
+    <!-- Played with a physical gamepad; a touch screen is not needed. -->
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:glEsVersion="0x00030000" android:required="true" />
+    <!-- Android TV boxes too (with a pad, as on a console). -->
+    <uses-feature android:name="android.software.leanback" android:required="false" />
+
+    <application
+        android:label=".hack//Infection"
+        android:icon="@mipmap/ic_launcher"
+        android:banner="@drawable/banner"
+        android:hasCode="false"
+        android:isGame="true"
+        android:appCategory="game"
+        android:extractNativeLibs="true"
+        android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+
+        <activity
+            android:name="android.app.NativeActivity"
+            android:exported="true"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density">
+            <meta-data android:name="android.app.lib_name" android:value="dothack" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
+            </intent-filter>
+        </activity>
+    </application>
+</manifest>
