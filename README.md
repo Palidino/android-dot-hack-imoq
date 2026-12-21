@@ -1,7 +1,8 @@
 # .hack//Infection for Android
 
 A native Android port of **.hack//Infection** (PS2, 2002), played from your
-own copy of the game with a physical gamepad, built as an **APK** for arm64
+own copy of the game with a gamepad or on-screen touch controls, built as an
+**APK** for arm64
 phones, tablets and Android TV boxes.
 
 There is no emulation here. The game runs on
@@ -23,14 +24,15 @@ with a real controller (the emulator's gamepad key events work).
   (wider phones get black bars at the sides)
 - HD textures from a PCSX2 texture pack (`.rar` / `.zip` in `hd/` in the
   app's folder, on the device or an SD card)
-- No touch controls: a USB or Bluetooth gamepad is needed
+- On-screen touch controls, hidden while a gamepad is in use
 
 If something goes wrong, `log.txt` in the app's folder (and `adb logcat -s
 android-step`) says how far it got.
 
 ## What you need
 
-- An arm64 Android 8.0+ device with OpenGL ES 3.0, and a gamepad
+- An arm64 Android 8.0+ device with OpenGL ES 3.0 (a USB or Bluetooth
+  gamepad recommended; touch controls work without one)
 - A disc image (`.iso`) of the North American **.hack//Infection**
   (SLUS-20267), dumped from a disc you own (about 2.6 GB)
 - About 2.7 GB free (or the disc on an SD card and ~100 MB on the device)
@@ -90,3 +92,11 @@ By position, as on a PS2 pad: the bottom face button is Cross, right
 Circle, left Square, top Triangle; bumpers L1 / R1, triggers L2 / R2, stick
 clicks L3 / R3, Start and Select (or Back / View). **L1 + R1 + Select +
 Start** quits.
+
+Without a gamepad, a PS2 pad is drawn over the picture: the left stick
+bottom left with the D-pad above it, the face buttons bottom right with the
+right stick beside them, L1 / L2 and R1 / R2 in the top corners, Select and
+Start at the top. The sticks follow a finger that lands on them until it
+lifts; a finger between two face buttons presses both. The controls hide as
+soon as a gamepad is used and come back at the next touch. To never show
+them, put an empty file named `notouch` in the app's folder.

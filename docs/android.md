@@ -21,7 +21,8 @@ Vita's). It builds as `libdothack.so`, loaded by Android's own
 | `present.rs` | rewritten | EGL (GLES 3) on the activity's window, the surface made and let go as the window comes and goes, the pad, the frame clock, the splash from the APK's assets, the log |
 | `sound.rs` | rewritten | AAudio (blocking writes of 512-frame grains, low-latency, usage GAME); reopened when the output changes; paused while the app is away; thread priorities by `setpriority` instead of core pins |
 | `glue/android_native_app_glue.c` | NDK | the NDK's glue, its thread's stack raised to 16 MB (the game is drawn on it) |
-| `glue/android_glue.c` | new | the activity's commands to Rust, gamepad keys and axes into one pad, the app's folders, assets |
+| `glue/android_glue.c` | new | the activity's commands to Rust, gamepad keys and axes into one pad, the fingers on the screen, the app's folders, assets |
+| `touch.rs` | new | on-screen controls (below) |
 
 `build.rs` compiles the glue with the NDK's clang (the `cc` crate), renames
 the glue's `ANativeActivity_onCreate` (main.rs exports the real one, which
@@ -81,6 +82,16 @@ is false and the batch places models on the CPU, as before GPU models
   keys or the hat. Sticks `X`/`Y` and `Z`/`RZ` (or `RX`/`RY` on pads that
   send those), squared from round as on the Switch. All pads are read as
   one. L1 + R1 + SELECT + START quits.
+- Touch (`touch.rs`): the glue keeps each finger (pointer id and place in
+  the window's pixels) and which was used last, a gamepad (a key, or an
+  axis past 0.5) or the screen. `present::poll` ORs the touched buttons
+  into the pad's and lets a held touch stick override the pad's stick;
+  `present::swap` draws the controls just before `eglSwapBuffers` (own
+  program and buffer through `gles.rs`, premultiplied blending, the GL
+  state read back and restored around it). Sizes from the density: a face
+  button about 0.45 in, 9-16% of the screen's height. Art: Kenney's Input
+  Prompts (CC0), `port/android/art/touch/`, put in one atlas by
+  `build.sh`. Hidden after a gamepad is used; never with `notouch`.
 - Frame clock: phones refresh at 60, 90 or 120 Hz, so the swap interval
   cannot pace the game as on the consoles. `present::swap` sleeps to each
   frame's time (`rate` / 59.94 s after the last, restarting after a

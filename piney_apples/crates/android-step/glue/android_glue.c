@@ -8,6 +8,7 @@
 // commands and input events.
 
 #include <android/asset_manager.h>
+#include <android/configuration.h>
 #include <jni.h>
 #include <android/input.h>
 #include <android/keycodes.h>
@@ -63,6 +64,69 @@ static int right_as_rxy;
 // A gamepad has been seen (for the log).
 static int seen_pad;
 
+// Fingers on the screen, by pointer id, in the window's pixels: the
+// on-screen controls (touch.rs) read them each frame.
+#define MAX_TOUCHES 10
+struct touch {
+    int32_t id;
+    float x, y;
+};
+static struct touch touches[MAX_TOUCHES];
+static int touch_count;
+
+// Which was used last: 0 nothing yet, 1 a gamepad, 2 the touch screen (the
+// on-screen controls show unless a pad was the last used).
+static int input_mode;
+
+static void touch_set(int32_t id, float x, float y) {
+    for (int i = 0; i < touch_count; i++) {
+        if (touches[i].id == id) {
+            touches[i].x = x;
+            touches[i].y = y;
+            return;
+        }
+    }
+    if (touch_count < MAX_TOUCHES) {
+        touches[touch_count++] = (struct touch){id, x, y};
+    }
+}
+
+static void touch_remove(int32_t id) {
+    for (int i = 0; i < touch_count; i++) {
+        if (touches[i].id == id) {
+            touches[i] = touches[--touch_count];
+            return;
+        }
+    }
+}
+
+static int32_t on_touch(AInputEvent *event) {
+    int32_t action = AMotionEvent_getAction(event);
+    int32_t kind = action & AMOTION_EVENT_ACTION_MASK;
+    size_t index = (size_t)((action & AMOTION_EVENT_ACTION_POINTER_INDEX_MASK) >> AMOTION_EVENT_ACTION_POINTER_INDEX_SHIFT);
+    input_mode = 2;
+    switch (kind) {
+    case AMOTION_EVENT_ACTION_DOWN:
+    case AMOTION_EVENT_ACTION_POINTER_DOWN:
+    case AMOTION_EVENT_ACTION_MOVE:
+        // Every finger's place as of this event.
+        for (size_t i = 0; i < AMotionEvent_getPointerCount(event); i++) {
+            touch_set(AMotionEvent_getPointerId(event, i), AMotionEvent_getX(event, i), AMotionEvent_getY(event, i));
+        }
+        break;
+    case AMOTION_EVENT_ACTION_POINTER_UP:
+        touch_remove(AMotionEvent_getPointerId(event, index));
+        break;
+    case AMOTION_EVENT_ACTION_UP:
+    case AMOTION_EVENT_ACTION_CANCEL:
+        touch_count = 0;
+        break;
+    default:
+        break;
+    }
+    return 1;
+}
+
 static uint32_t key_bit(int32_t code) {
     switch (code) {
     case AKEYCODE_BUTTON_A: return PAD_A;
@@ -109,6 +173,9 @@ static int32_t on_input(struct android_app *a, AInputEvent *event) {
             __android_log_print(ANDROID_LOG_INFO, "android-step", "gamepad: first button (device %d)", AInputEvent_getDeviceId(event));
         }
         int32_t action = AKeyEvent_getAction(event);
+        if ((source & AINPUT_SOURCE_GAMEPAD) == AINPUT_SOURCE_GAMEPAD || (source & AINPUT_SOURCE_JOYSTICK) == AINPUT_SOURCE_JOYSTICK) {
+            input_mode = 1;
+        }
         if (action == AKEY_EVENT_ACTION_DOWN) {
             keys |= bit;
         } else if (action == AKEY_EVENT_ACTION_UP) {
@@ -117,6 +184,9 @@ static int32_t on_input(struct android_app *a, AInputEvent *event) {
         return 1;
     }
     case AINPUT_EVENT_TYPE_MOTION: {
+        if ((source & AINPUT_SOURCE_TOUCHSCREEN) == AINPUT_SOURCE_TOUCHSCREEN) {
+            return on_touch(event);
+        }
         if ((source & AINPUT_SOURCE_JOYSTICK) != AINPUT_SOURCE_JOYSTICK) {
             return 0;
         }
@@ -144,6 +214,11 @@ static int32_t on_input(struct android_app *a, AInputEvent *event) {
         rt = fmaxf(r, gas);
         hat_x = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_X, 0);
         hat_y = AMotionEvent_getAxisValue(event, AMOTION_EVENT_AXIS_HAT_Y, 0);
+        // A stick pushed well over (not a resting stick's drift) counts as
+        // the pad being used.
+        if (fabsf(lx) > 0.5f || fabsf(ly) > 0.5f || fabsf(rx) > 0.5f || fabsf(ry) > 0.5f || lt > 0.5f || rt > 0.5f || fabsf(hat_x) > 0.5f || fabsf(hat_y) > 0.5f) {
+            input_mode = 1;
+        }
         return 1;
     }
     default:
@@ -179,6 +254,7 @@ static void on_cmd(struct android_app *a, int32_t cmd) {
         resumed = 0;
         // Nothing held while away.
         keys = 0;
+        touch_count = 0;
         lx = ly = rx = ry = lt = rt = hat_x = hat_y = 0;
         break;
     default:
@@ -227,6 +303,25 @@ void glue_pad_read(uint32_t *buttons, float *sticks) {
     sticks[1] = ly;
     sticks[2] = rx;
     sticks[3] = ry;
+}
+
+// The fingers on the screen now (at most `max`), as id, x, y in the
+// window's pixels; returns how many.
+int glue_touches(struct touch *out, int max) {
+    int n = touch_count < max ? touch_count : max;
+    memcpy(out, touches, (size_t)n * sizeof(struct touch));
+    return n;
+}
+
+// 0 nothing used yet, 1 a gamepad was the last used, 2 the touch screen.
+int glue_input_mode(void) {
+    return input_mode;
+}
+
+// The screen's density, in dots per inch (160 is Android's dp).
+int glue_density(void) {
+    int d = AConfiguration_getDensity(app->config);
+    return d > 0 ? d : 160;
 }
 
 // The app's own folder on shared storage

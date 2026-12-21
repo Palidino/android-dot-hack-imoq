@@ -594,6 +594,12 @@ pub unsafe fn glDisable(cap: u32) {
     }
 }
 
+/// The caller's program now (0: fixed function), to put back after a
+/// draw of another's.
+pub fn current_program() -> u32 {
+    with(|s| s.program)
+}
+
 pub unsafe fn glUseProgram(program: u32) {
     with(|s| s.program = program);
 }

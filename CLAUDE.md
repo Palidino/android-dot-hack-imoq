@@ -14,7 +14,8 @@ how it fits together.
   Java, no Gradle (aapt2 / zipalign / apksigner from the SDK). Stable Rust
   1.100 + `aarch64-linux-android`, NDK 26.1, platform android-36.1 jar
   (newest found), minSdk 26, targetSdk 34.
-- Physical gamepads only (the user's choice: no touch controls).
+- Gamepads, and on-screen touch controls (2026-12-21, at the user's
+  request, art Kenney's CC0 Input Prompts in `port/android/art/touch/`).
 - GL: `gles.rs` carries the Switch's desktop-GL calls onto GLES 3 (fixed
   function emulated with one shader, GLSL 1.20 translated to ES 3.00).
 - Checked on the emulator (`Pixel_10_Pro_XL_2`, Android 17 arm64, 16 KB
@@ -47,6 +48,13 @@ how it fits together.
   its SD card: 7,230 indexed in 0.8 s, Mac Anu 41 of 47 replaced, 30 fps,
   gl ~4 ms, 345 MB in all; the user saw the UI sharper. The user's
   controller works ("good so far").
+
+- Touch controls (2026-12-21): `touch.rs`, drawn before the swap, read
+  in `present::poll`. On the tablet by `adb shell input motionevent`:
+  every button with the right PS2 bit (the log's `touch: buttons`), the
+  d-pad's 8 ways, both sticks (Kite walked), hidden after a gamepad
+  key; 30 fps kept. Not yet: a real hand on it, a phone's size. The
+  left stick sits over the field HUD's portrait (drawn see-through).
 
 ## Next
 

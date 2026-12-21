@@ -177,6 +177,12 @@ pub extern "C" fn android_step_window_ready(window: *mut c_void) {
 /// The size the window had when its surface was made.
 static WINDOW_SIZE: std::sync::Mutex<(i32, i32)> = std::sync::Mutex::new((0, 0));
 
+/// The window's size in its own pixels (the touch screen's), which the
+/// surface ([`screen`]) is scaled up to.
+pub fn window_size() -> (i32, i32) {
+    *WINDOW_SIZE.lock().unwrap_or_else(|e| e.into_inner())
+}
+
 /// The glue: the window may have changed size (turned, resized): when it
 /// has, its surface is made again at the new size.
 #[unsafe(no_mangle)]
@@ -535,6 +541,16 @@ pub fn poll() -> piney_input::Raw {
             buttons |= p.0;
         }
     }
+    // The on-screen controls: their buttons with the pad's, and a stick a
+    // finger holds over the pad's.
+    let (touched, touch_sticks) = crate::touch::read(window_size());
+    buttons |= touched;
+    for (i, t) in touch_sticks.into_iter().enumerate() {
+        if let Some((x, y)) = t {
+            sticks[2 * i] = x;
+            sticks[2 * i + 1] = y;
+        }
+    }
     let (l, r) = (squared(sticks[0], sticks[1]), squared(sticks[2], sticks[3]));
     let (lx, ly, rx, ry) = (axis(l.0), axis(l.1), axis(r.0), axis(r.1));
     sticks_changed(lx, ly, rx, ry);
@@ -617,6 +633,7 @@ pub fn swap(rate: u32) {
         if NEW_SURFACE.swap(false, Relaxed) {
             eglSwapInterval(display, 1);
         }
+        crate::touch::draw(screen());
         eglSwapBuffers(display, surface);
     }
 }

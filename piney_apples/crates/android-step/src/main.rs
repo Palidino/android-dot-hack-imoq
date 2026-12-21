@@ -41,6 +41,7 @@ mod hd;
 mod movie;
 mod present;
 mod sound;
+mod touch;
 mod watch;
 
 /// The app's folder: where the disc, the port data, the card, the log and
