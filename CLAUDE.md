@@ -41,6 +41,13 @@ how it fits together.
   `adb` over Wi-Fi said "No route to host" until its server was restarted
   from this session (Local Network permission).
 
+- HD textures (2026-12-21): without S3TC (most phones; the tablet's Mali)
+  the loader decodes the pack's DXT5 to RGBA (`hd::decode_dxt5`, within 1
+  of ffmpeg on a pack texture). On the tablet with `hd_textures.rar` on
+  its SD card: 7,230 indexed in 0.8 s, Mac Anu 41 of 47 replaced, 30 fps,
+  gl ~4 ms, 345 MB in all; the user saw the UI sharper. The user's
+  controller works ("good so far").
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by

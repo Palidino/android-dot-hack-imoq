@@ -21,7 +21,8 @@ with a real controller (the emulator's gamepad key events work).
 
 - Widescreen in The World, cutscenes, the title and menus, up to 16:9
   (wider phones get black bars at the sides)
-- HD textures from a PCSX2 pack, only on GPUs with S3TC (few phones)
+- HD textures from a PCSX2 texture pack (`.rar` / `.zip` in `hd/` in the
+  app's folder, on the device or an SD card)
 - No touch controls: a USB or Bluetooth gamepad is needed
 
 If something goes wrong, `log.txt` in the app's folder (and `adb logcat -s

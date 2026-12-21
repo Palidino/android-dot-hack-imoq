@@ -221,13 +221,73 @@ fn parse(stem: &str) -> Option<Ps2Name> {
     Some((tex, clut, (bits as u32) & !(1 << 14)))
 }
 
-/// A replacement ready for the GPU: DXT5 levels, largest first.
+/// A replacement ready for the GPU: DXT5 levels, largest first, or the
+/// same decoded to RGBA (`rgba`) for a GPU without S3TC.
 pub struct Loaded {
     /// The renderer's key of the texture it replaces.
     pub key: u64,
     /// Each level's (width, height, bytes).
     pub levels: Vec<(u32, u32, std::ops::Range<usize>)>,
     pub data: Vec<u8>,
+    /// The levels are RGBA bytes, not DXT5 blocks.
+    pub rgba: bool,
+}
+
+/// DXT5 (BC3) levels decoded to RGBA8, each level's range in the new
+/// bytes: for GPUs without S3TC (most phones' Mali, Adreno and PowerVR
+/// GPUs). Four times the bytes; the loader's thread does it.
+fn decode_dxt5(levels: &[(u32, u32, std::ops::Range<usize>)], data: &[u8]) -> (Vec<(u32, u32, std::ops::Range<usize>)>, Vec<u8>) {
+    let total: usize = levels.iter().map(|(w, h, _)| (*w as usize) * (*h as usize) * 4).sum();
+    let mut out = vec![0u8; total];
+    let mut ranges = Vec::with_capacity(levels.len());
+    let mut at = 0;
+    for (w, h, range) in levels {
+        let (w, h) = (*w as usize, *h as usize);
+        let level = &mut out[at..at + w * h * 4];
+        let across = w.div_ceil(4);
+        for (i, block) in data[range.clone()].chunks_exact(16).enumerate() {
+            let (bx, by) = (i % across * 4, i / across * 4);
+            if by >= h {
+                break;
+            }
+            let texels = dxt5_block(block);
+            for y in 0..4.min(h - by) {
+                for x in 0..4.min(w - bx) {
+                    let o = ((by + y) * w + bx + x) * 4;
+                    level[o..o + 4].copy_from_slice(&texels[y * 4 + x]);
+                }
+            }
+        }
+        ranges.push((w as u32, h as u32, at..at + w * h * 4));
+        at += w * h * 4;
+    }
+    (ranges, out)
+}
+
+/// One DXT5 block's 16 texels, row by row.
+fn dxt5_block(b: &[u8]) -> [[u8; 4]; 16] {
+    let (a0, a1) = (u16::from(b[0]), u16::from(b[1]));
+    let alpha: [u8; 8] = if a0 > a1 {
+        let m = |i: u16| ((a0 * (7 - i) + a1 * i) / 7) as u8;
+        [a0 as u8, a1 as u8, m(1), m(2), m(3), m(4), m(5), m(6)]
+    } else {
+        let m = |i: u16| ((a0 * (5 - i) + a1 * i) / 5) as u8;
+        [a0 as u8, a1 as u8, m(1), m(2), m(3), m(4), 0, 255]
+    };
+    let alpha_bits = b[2..8].iter().rev().fold(0u64, |acc, &x| acc << 8 | u64::from(x));
+    let rgb = |c: u16| -> [u16; 3] {
+        let (r, g, bl) = ((c >> 11) & 31, (c >> 5) & 63, c & 31);
+        [(r << 3) | (r >> 2), (g << 2) | (g >> 4), (bl << 3) | (bl >> 2)]
+    };
+    let (c0, c1) = (rgb(u16::from_le_bytes([b[8], b[9]])), rgb(u16::from_le_bytes([b[10], b[11]])));
+    // DXT5's colours are always the four-colour mode.
+    let mix = |p: u16, q: u16| -> [u8; 3] { [0, 1, 2].map(|k| ((c0[k] * p + c1[k] * q) / 3) as u8) };
+    let colours = [mix(3, 0), mix(0, 3), mix(2, 1), mix(1, 2)];
+    let colour_bits = u32::from_le_bytes([b[12], b[13], b[14], b[15]]);
+    std::array::from_fn(|i| {
+        let [r, g, bl] = colours[(colour_bits >> (2 * i) & 3) as usize];
+        [r, g, bl, alpha[(alpha_bits >> (3 * i) & 7) as usize]]
+    })
 }
 
 /// A DDS file's bytes, read at offsets: a zip's stored entry, or one
@@ -732,24 +792,23 @@ pub struct Counts {
 }
 
 impl Loader {
-    /// The loader thread started, if HD textures are on: [`dir`] there,
-    /// no [`off`] flag, and a GPU that takes DXT5 textures.
+    /// The loader thread started, if HD textures are on: [`dir`] there and
+    /// no [`off`] flag. The replacements are DXT5: where the GPU has no
+    /// S3TC (most phones') they are decoded to RGBA on the loader's thread.
     pub fn start() -> Option<Loader> {
         let dir = pack_dir()?;
-        // The replacements are DXT5: drawn only where the GPU takes S3TC
-        // (few phones' GPUs do; the emulator's and some tablets' do).
-        if !crate::gles::has_s3tc() {
-            println!("android-step: HD textures off: this GPU has no S3TC (DXT5) textures");
-            return None;
+        let decode = !crate::gles::has_s3tc();
+        if decode {
+            println!("android-step: HD textures decoded to RGBA (this GPU has no S3TC)");
         }
         let scale = if full().exists() { 0 } else { SCALE };
-        Loader::start_in(dir, scale)
+        Loader::start_in(dir, scale, decode)
     }
 
     /// The loader thread on the pack in `dir`, replacements kept to
     /// `scale` times the PS2's size (0: the pack's): the Mac's probe
     /// (`examples/hd_probe.rs`) starts it so.
-    pub fn start_in(dir: PathBuf, scale: u32) -> Option<Loader> {
+    pub fn start_in(dir: PathBuf, scale: u32, decode: bool) -> Option<Loader> {
         println!(
             "android-step: HD textures kept to {}",
             if scale == 0 { "the pack's size".to_string() } else { format!("{scale}x the PS2's (no {} flag)", full().display()) }
@@ -763,7 +822,7 @@ impl Loader {
         std::thread::Builder::new()
             .name("hd".into())
             .stack_size(256 << 10)
-            .spawn(move || run(&dir, scale, &asks, &done, &missed))
+            .spawn(move || run(&dir, scale, decode, &asks, &done, &missed))
             .ok()?;
         Some(Loader { ask, loaded, missing })
     }
@@ -789,6 +848,7 @@ impl Loader {
 fn run(
     dir: &Path,
     scale: u32,
+    decode: bool,
     asks: &Receiver<(u64, Ps2Name, bool)>,
     done: &SyncSender<Loaded>,
     missing: &std::sync::atomic::AtomicU64,
@@ -867,7 +927,8 @@ fn run(
                         read_time
                     );
                 }
-                if done.send(Loaded { key, levels, data }).is_err() {
+                let (levels, data) = if decode { decode_dxt5(&levels, &data) } else { (levels, data) };
+                if done.send(Loaded { key, levels, data, rgba: decode }).is_err() {
                     return;
                 }
             }

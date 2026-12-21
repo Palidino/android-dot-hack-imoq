@@ -916,6 +916,20 @@ impl Renderer {
                 glBindTexture(GL_TEXTURE_2D, id);
                 glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAX_LEVEL, r.levels.len() as i32 - 1);
                 for (level, (w, h, range)) in r.levels.iter().enumerate() {
+                    if r.rgba {
+                        glTexImage2D(
+                            GL_TEXTURE_2D,
+                            level as i32,
+                            GL_RGBA as i32,
+                            *w as i32,
+                            *h as i32,
+                            0,
+                            GL_RGBA,
+                            GL_UNSIGNED_BYTE,
+                            r.data[range.clone()].as_ptr().cast(),
+                        );
+                        continue;
+                    }
                     glCompressedTexImage2D(
                         GL_TEXTURE_2D,
                         level as i32,

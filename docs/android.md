@@ -16,7 +16,7 @@ Vita's). It builds as `libdothack.so`, loaded by Android's own
 | `main.rs` | yes | the app's folder for every path (`data`), the disc found there, `ANativeActivity_onCreate` / `android_step_main` entries; the activity's events handled while the port data is made and the game boots; the view taken each frame (the surface can change size) |
 | `game.rs` | yes | the boot waited for with the activity's events handled |
 | `gl_draw.rs`, `gl_models.rs`, `gl_shadows.rs`, `movie.rs` | yes | their GL from `gles.rs` instead of `extern "C"` blocks; `gl_draw`'s wide picture centred on the frame rather than from the window's left (see Widescreen) |
-| `bench.rs`, `check.rs`, `hd.rs`, `watch.rs` | yes | paths in the app's folder; HD textures need S3TC; the watcher a Rust thread |
+| `bench.rs`, `check.rs`, `hd.rs`, `watch.rs` | yes | paths in the app's folder; HD textures decoded to RGBA without S3TC; the watcher a Rust thread |
 | `gles.rs` | new | desktop GL on GLES 3 (below) |
 | `present.rs` | rewritten | EGL (GLES 3) on the activity's window, the surface made and let go as the window comes and goes, the pad, the frame clock, the splash from the APK's assets, the log |
 | `sound.rs` | rewritten | AAudio (blocking writes of 512-frame grains, low-latency, usage GAME); reopened when the output changes; paused while the app is away; thread priorities by `setpriority` instead of core pins |
@@ -115,9 +115,14 @@ stays in the primary folder. Volumes are read once at start.
 
 ## HD textures
 
-As on the Switch (`hd.rs`, a PCSX2 pack's `.zip` / `.rar` in `hd/`), but
-only where the GPU has `GL_EXT_texture_compression_s3tc` (the packs are
-DXT5): few phone GPUs do. Not tried yet on a device that does.
+As on the Switch (`hd.rs`, a PCSX2 pack's `.zip` / `.rar` in `hd/`, the
+first app folder that has one, SD cards included). The packs are DXT5; few
+phone GPUs take S3TC (`GL_EXT_texture_compression_s3tc`; Mali, Adreno and
+PowerVR mostly not), so without it the loader's thread decodes each
+replacement's levels to RGBA8 (`decode_dxt5`, checked against ffmpeg's
+decoder on a pack texture: every byte within 1) and `take_hd_slice`
+uploads them with `glTexImage2D`. Four times the bytes of DXT5 against
+the same 1 GB budget (`HD_BUDGET`).
 
 ## The APK
 
