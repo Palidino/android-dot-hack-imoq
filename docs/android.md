@@ -105,6 +105,14 @@ over USB), else the app's private folder: `infection.iso` (or any one
 `town`, `playtown`, `field`, `story` + `pads.txt`, `shot`, `noreads`,
 `noshadows`, `bench`, `finish`, `gpuskip`, `nohd`, `hdfull`) and `720p`.
 
+Removable volumes (SD cards, USB drives): the glue asks
+`Context.getExternalFilesDirs(null)` through JNI (NativeActivity has no
+field for it), which lists the app's folder on every mounted volume and
+makes each (an app may not make `Android/data/<package>` on a removable
+card itself). Those other than the primary are searched after it for the
+disc (`infection.iso` in any, then any `.iso`) and `hd/`; everything else
+stays in the primary folder. Volumes are read once at start.
+
 ## HD textures
 
 As on the Switch (`hd.rs`, a PCSX2 pack's `.zip` / `.rar` in `hd/`), but

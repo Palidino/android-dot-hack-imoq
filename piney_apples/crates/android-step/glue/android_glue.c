@@ -8,6 +8,7 @@
 // commands and input events.
 
 #include <android/asset_manager.h>
+#include <jni.h>
 #include <android/input.h>
 #include <android/keycodes.h>
 #include <android/log.h>
@@ -233,6 +234,68 @@ void glue_pad_read(uint32_t *buttons, float *sticks) {
 // reachable by adb and over USB.
 const char *glue_external_dir(void) {
     return app->activity->externalDataPath;
+}
+
+// The app's folder on every storage volume mounted, one a line: the device's
+// shared storage first, then removable ones (SD cards, USB drives), as
+// Context.getExternalFilesDirs gives them (which also makes each folder: an
+// app may not make it itself on a removable card). NativeActivity has no
+// such field, so it is asked through JNI. NULL if the call failed.
+static char *external_dirs;
+
+const char *glue_external_dirs(void) {
+    if (external_dirs) {
+        return external_dirs;
+    }
+    JavaVM *vm = app->activity->vm;
+    JNIEnv *env = NULL;
+    if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) {
+        return NULL;
+    }
+    jobject activity = app->activity->clazz;
+    jclass context = (*env)->GetObjectClass(env, activity);
+    jmethodID dirs_id = (*env)->GetMethodID(env, context, "getExternalFilesDirs", "(Ljava/lang/String;)[Ljava/io/File;");
+    jobjectArray dirs = dirs_id ? (jobjectArray)(*env)->CallObjectMethod(env, activity, dirs_id, NULL) : NULL;
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionClear(env);
+        dirs = NULL;
+    }
+    size_t len = 0, cap = 1024;
+    char *out = calloc(cap, 1);
+    if (dirs && out) {
+        jclass file = (*env)->FindClass(env, "java/io/File");
+        jmethodID path_id = (*env)->GetMethodID(env, file, "getAbsolutePath", "()Ljava/lang/String;");
+        jsize n = (*env)->GetArrayLength(env, dirs);
+        for (jsize i = 0; i < n; i++) {
+            // A volume listed but not mounted now comes as null.
+            jobject dir = (*env)->GetObjectArrayElement(env, dirs, i);
+            if (!dir) {
+                continue;
+            }
+            jstring path = (jstring)(*env)->CallObjectMethod(env, dir, path_id);
+            if (path && !(*env)->ExceptionCheck(env)) {
+                const char *text = (*env)->GetStringUTFChars(env, path, NULL);
+                size_t add = strlen(text) + 1;
+                if (len + add + 1 > cap) {
+                    cap = 2 * (len + add + 1);
+                    out = realloc(out, cap);
+                }
+                memcpy(out + len, text, add - 1);
+                len += add;
+                out[len - 1] = '\n';
+                out[len] = 0;
+                (*env)->ReleaseStringUTFChars(env, path, text);
+            }
+            (*env)->ExceptionClear(env);
+            (*env)->DeleteLocalRef(env, dir);
+            if (path) {
+                (*env)->DeleteLocalRef(env, path);
+            }
+        }
+    }
+    (*vm)->DetachCurrentThread(vm);
+    external_dirs = out;
+    return out;
 }
 
 // The app's private folder, for when shared storage is not there.

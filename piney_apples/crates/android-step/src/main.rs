@@ -15,8 +15,9 @@
 //! In the app's folder on shared storage
 //! (`/storage/emulated/0/Android/data/net.pineyapples.dothack/files/`, see
 //! [`data`]): `infection.iso`, the whole disc (the one file copied there;
-//! any one `.iso` does); `piney/`, its port data (made from the disc at the
-//! first boot); `card/`, memory card slot 1 (made at start); `log.txt`,
+//! any one `.iso` does; or in the app's folder on an SD card,
+//! [`folders`]); `piney/`, its port data (made from the disc at the first
+//! boot); `card/`, memory card slot 1 (made at start); `log.txt`,
 //! what the runner prints (also in logcat, tag `android-step`); `hd/`, if
 //! there, a PCSX2 HD texture pack ([`hd`]); and the flag files below.
 #![cfg(target_os = "android")]
@@ -54,22 +55,39 @@ pub(crate) fn data(name: &str) -> PathBuf {
     BASE.get().map_or_else(|| PathBuf::from(name), |b| b.join(name))
 }
 
-/// The whole disc: `infection.iso` in the app's folder, or else the one
-/// `.iso` there (by name, the first).
+/// The app's folders on removable storage (SD cards, USB drives), each
+/// `Android/data/net.pineyapples.dothack/files` on its volume: searched
+/// after [`BASE`] for the disc and the HD pack, which are large. Saves, the
+/// port data, the log and the flag files stay in [`BASE`].
+static REMOVABLE: std::sync::OnceLock<Vec<PathBuf>> = std::sync::OnceLock::new();
+
+/// [`BASE`], then the [`REMOVABLE`] folders.
+pub(crate) fn folders() -> Vec<PathBuf> {
+    BASE.get().into_iter().chain(REMOVABLE.get().into_iter().flatten()).cloned().collect()
+}
+
+/// The whole disc: `infection.iso` in one of the app's [`folders`] (the
+/// first that has it), or else the one `.iso` there (the first folder that
+/// has any, by name). `infection.iso` in [`BASE`] when there is none.
 fn find_disc() -> PathBuf {
-    let named = data("infection.iso");
-    if named.is_file() {
+    let folders = folders();
+    if let Some(named) = folders.iter().map(|f| f.join("infection.iso")).find(|p| p.is_file()) {
         return named;
     }
-    let mut isos: Vec<PathBuf> = std::fs::read_dir(data(""))
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("iso")) && p.is_file())
-        .collect();
-    isos.sort();
-    isos.into_iter().next().unwrap_or(named)
+    for folder in &folders {
+        let mut isos: Vec<PathBuf> = std::fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("iso")) && p.is_file())
+            .collect();
+        isos.sort();
+        if let Some(iso) = isos.into_iter().next() {
+            return iso;
+        }
+    }
+    data("infection.iso")
 }
 
 /// The port's folder (`PINEY_HOME`): the disc's port data, made once from
@@ -456,6 +474,22 @@ unsafe extern "C" {
     fn glue_ANativeActivity_onCreate(activity: *mut std::ffi::c_void, state: *mut std::ffi::c_void, size: usize);
     fn glue_external_dir() -> *const std::ffi::c_char;
     fn glue_internal_dir() -> *const std::ffi::c_char;
+    fn glue_external_dirs() -> *const std::ffi::c_char;
+}
+
+/// The app's folders on removable volumes mounted now: every folder
+/// `Context.getExternalFilesDirs` gives (which makes them) but `base`.
+fn removable_folders(base: &Path) -> Vec<PathBuf> {
+    // SAFETY: the glue's NUL-terminated list, kept for the process's life.
+    let list = unsafe {
+        let p = glue_external_dirs();
+        if p.is_null() {
+            return Vec::new();
+        }
+        std::ffi::CStr::from_ptr(p).to_string_lossy().into_owned()
+    };
+    let same = |a: &Path, b: &Path| a == b || std::fs::canonicalize(a).ok().is_some_and(|a| std::fs::canonicalize(b).is_ok_and(|b| a == b));
+    list.lines().filter(|l| !l.is_empty()).map(PathBuf::from).filter(|p| !same(p, base) && p.is_dir()).collect()
 }
 
 /// The app's folder ([`BASE`]), made if it is not there.
@@ -475,7 +509,9 @@ fn app_folder() -> PathBuf {
 }
 
 fn main() {
-    let _ = BASE.set(app_folder());
+    let base = app_folder();
+    let _ = REMOVABLE.set(removable_folders(&base));
+    let _ = BASE.set(base);
     // SAFETY: before any other thread starts.
     unsafe { std::env::set_var("PINEY_HOME", piney_home()) };
     // gl_draw draws neither shadow packets nor frame-buffer textures: the
@@ -491,10 +527,14 @@ fn main() {
     let _ = piney_mpeg::decoder::SLICE_HELPERS.set(&[sound::slice_helper]);
     present::log_to_file(&data("log.txt"));
     println!("android-step: the app's folder is {}", data("").display());
+    for f in REMOVABLE.get().into_iter().flatten() {
+        println!("android-step: and on removable storage {} (searched for the disc and hd/)", f.display());
+    }
     watch::start();
     present::init();
     present::splash();
     let disc: &'static str = Box::leak(find_disc().to_string_lossy().into_owned().into_boxed_str());
+    println!("android-step: the disc: {disc}");
     // The disc's port data (its event scripts and tables), made from the
     // disc once, at the first boot, behind the splash: nothing taken from
     // the game ships with the app.

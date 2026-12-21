@@ -32,6 +32,15 @@ how it fits together.
   landscape and letterboxes; rotate it (`adb shell settings put system
   accelerometer_rotation 0; ... user_rotation 1`) to test landscape.
 
+- SD cards (2026-12-21): the disc and `hd/` also found in the app's
+  folder on removable volumes (`getExternalFilesDirs` via JNI in the
+  glue). Checked on the user's Lenovo tablet (TB132FU, Android 14,
+  Mali-G77, Wi-Fi adb) with the disc only on its 954 GB card: found, port
+  data made in 8.2 s, movies 60 fps, Mac Anu 30 fps (step 3.1 batch 1.4
+  gl 4.2 ms), skin shader on the GPU (4096 uniform vectors). On macOS,
+  `adb` over Wi-Fi said "No route to host" until its server was restarted
+  from this session (Local Network permission).
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by

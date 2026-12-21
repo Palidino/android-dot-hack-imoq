@@ -39,7 +39,9 @@ use xxhash_rust::xxh3::{Xxh3, xxh3_64};
 
 /// Where the pack goes: a `.zip` or `.rar`.
 pub fn dir() -> PathBuf {
-    crate::data("hd")
+    // The first of the app's folders that has one (an SD card's too: packs
+    // are gigabytes).
+    crate::folders().into_iter().map(|f| f.join("hd")).find(|d| d.is_dir()).unwrap_or_else(|| crate::data("hd"))
 }
 
 /// A flag file: replacements at the pack's full size (its packs are four

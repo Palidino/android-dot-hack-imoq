@@ -32,7 +32,7 @@ android-step`) says how far it got.
 - An arm64 Android 8.0+ device with OpenGL ES 3.0, and a gamepad
 - A disc image (`.iso`) of the North American **.hack//Infection**
   (SLUS-20267), dumped from a disc you own (about 2.6 GB)
-- About 2.7 GB free
+- About 2.7 GB free (or the disc on an SD card and ~100 MB on the device)
 
 ## Building
 
@@ -68,6 +68,15 @@ On macOS (Linux should work the same):
 
    Over USB the folder is `Android/data/net.pineyapples.dothack/files/` on
    the device's storage. Any one `.iso` there is used.
+
+   **On an SD card** (or a USB drive): start the app once with the card in,
+   which makes the app's folder on it, then copy the disc to
+   `Android/data/net.pineyapples.dothack/files/` on the card (with the
+   card in a computer's reader, over USB, or `adb push` to
+   `/storage/XXXX-XXXX/Android/data/net.pineyapples.dothack/files/`). The
+   disc anywhere else on the card is not found: Android lets the app read
+   only its own folder there. An HD pack (`hd/`) can go there too. Saves,
+   the log and the game's data from the disc stay on the device's storage.
 3. Connect your controller and start **.hack//Infection**.
 
 The first start makes the data it needs from your disc image (in `piney/`
