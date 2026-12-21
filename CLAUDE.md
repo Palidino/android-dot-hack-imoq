@@ -66,6 +66,9 @@ how it fits together.
   `glue_copy_text`) and taps on the screens; `INTERNET` in the manifest.
   On the tablet: the offer, the device code from GitHub (HTTPS works),
   Open GitHub opened Chrome with the code copied.
+  The user then linked on the tablet and it downloaded their Switch save
+  (log: "Downloaded .hack//Infection."; no backup, the tablet had none).
+  Not yet seen: a save made on Android uploaded and picked up elsewhere.
 
 ## Next
 
