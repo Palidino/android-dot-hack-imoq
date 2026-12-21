@@ -355,9 +355,8 @@ fn egl_failed(what: &str) -> ! {
 }
 
 /// The splash ([`SPLASH`]) over the whole screen, shown until the game's
-/// first frame replaces it: the boot (the disc's index, the port data at
-/// the first start, the shaders) takes seconds. Nothing when the asset is
-/// missing or the wrong size.
+/// first frame (and under the cross saves' screens, [`splash_rgb`]); not
+/// shown if the asset is missing or the wrong size.
 pub fn splash() {
     let mut len = 0;
     // SAFETY: the glue reads the asset into a buffer of `len` bytes, freed
@@ -371,16 +370,83 @@ pub fn splash() {
         glue_free(p);
         v
     };
-    if rgb.len() != (SPLASH_W * SPLASH_H * 3) as usize {
+    if rgb.len() != (PICTURE_W * PICTURE_H * 3) as usize {
         return;
     }
+    show(&rgb);
+    *SPLASH_RGB.lock().unwrap_or_else(|e| e.into_inner()) = Some(rgb);
+}
+
+/// A picture's size for [`show`]: the splash's.
+pub const PICTURE_W: i32 = SPLASH_W;
+pub const PICTURE_H: i32 = SPLASH_H;
+
+/// The splash's RGB, kept for the cross saves' screens until
+/// [`splash_done`].
+static SPLASH_RGB: std::sync::Mutex<Option<Vec<u8>>> = std::sync::Mutex::new(None);
+
+/// [`show`]'s texture (0 until the first).
+static PICTURE: AtomicU32 = AtomicU32::new(0);
+
+/// The splash's RGB ([`PICTURE_W`] x [`PICTURE_H`]), while it is kept.
+pub fn splash_rgb() -> Option<Vec<u8>> {
+    SPLASH_RGB.lock().unwrap_or_else(|e| e.into_inner()).clone()
+}
+
+/// The splash and [`show`]'s texture let go of: the game draws from here on.
+pub fn splash_done() {
+    SPLASH_RGB.lock().unwrap_or_else(|e| e.into_inner()).take();
+    let tex = PICTURE.swap(0, Relaxed);
+    if tex != 0 {
+        // SAFETY: a GL call on the drawing thread; nothing draws with it now.
+        unsafe { glDeleteTextures(1, &tex) };
+    }
+}
+
+/// Where a [`show`]n picture lies on the screen: its left, top, width and
+/// height as shares of the screen's (16:9 fitted inside, centred).
+pub fn picture_rect() -> (f32, f32, f32, f32) {
+    let (sw, sh) = screen();
+    let k = (PICTURE_W as f32 / PICTURE_H as f32) / (sw as f32 / sh.max(1) as f32);
+    let (x, y) = if k <= 1.0 { (k, 1.0) } else { (1.0, 1.0 / k) };
+    ((1.0 - x) / 2.0, (1.0 - y) / 2.0, x, y)
+}
+
+/// `rgb` (raw RGB, [`PICTURE_W`] x [`PICTURE_H`]) fitted to the screen,
+/// then the swap; [`show_again`] draws it again.
+pub fn show(rgb: &[u8]) {
+    debug_assert_eq!(rgb.len(), (PICTURE_W * PICTURE_H * 3) as usize);
     const GL_TEXTURE_2D: u32 = 0x0DE1;
     const GL_RGB: u32 = 0x1907;
     const GL_UNSIGNED_BYTE: u32 = 0x1401;
-    const GL_FLOAT: u32 = 0x1406;
     const GL_LINEAR: i32 = 0x2601;
     const GL_TEXTURE_MIN_FILTER: u32 = 0x2801;
     const GL_TEXTURE_MAG_FILTER: u32 = 0x2800;
+    const GL_UNPACK_ALIGNMENT: u32 = 0x0CF5;
+    // SAFETY: GL calls on the drawing thread; glTexImage2D copies the
+    // texels.
+    unsafe {
+        let mut tex = PICTURE.load(Relaxed);
+        if tex == 0 {
+            glGenTextures(1, &mut tex);
+            PICTURE.store(tex, Relaxed);
+        }
+        glBindTexture(GL_TEXTURE_2D, tex);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB as i32, PICTURE_W, PICTURE_H, 0, GL_RGB, GL_UNSIGNED_BYTE, rgb.as_ptr().cast());
+        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
+        glBindTexture(GL_TEXTURE_2D, 0);
+    }
+    show_again();
+}
+
+/// The last [`show`]n picture drawn again and swapped (nothing while the
+/// app has no surface); a refresh's wait at most.
+pub fn show_again() {
+    const GL_TEXTURE_2D: u32 = 0x0DE1;
+    const GL_FLOAT: u32 = 0x1406;
     const GL_TEXTURE_ENV: u32 = 0x2300;
     const GL_TEXTURE_ENV_MODE: u32 = 0x2200;
     const GL_REPLACE: i32 = 0x1E01;
@@ -394,25 +460,22 @@ pub fn splash() {
     const GL_SCISSOR_TEST: u32 = 0x0C11;
     const GL_BLEND: u32 = 0x0BE2;
     const GL_ALPHA_TEST: u32 = 0x0BC0;
-    const GL_UNPACK_ALIGNMENT: u32 = 0x0CF5;
+    let tex = PICTURE.load(Relaxed);
+    let surface = SURFACE.load(Relaxed);
+    if tex == 0 || surface.is_null() {
+        std::thread::sleep(std::time::Duration::from_millis(16));
+        return;
+    }
     let (sw, sh) = screen();
-    // The art's 16:9 fitted to the screen's height, centred.
-    let k = (SPLASH_W as f32 / SPLASH_H as f32) / (sw as f32 / sh.max(1) as f32);
-    let (x, y) = if k <= 1.0 { (k, 1.0) } else { (1.0, 1.0 / k) };
+    let (l, t, w, h) = picture_rect();
     // Clip-space corners; the texture's first row is the picture's top.
-    let pos: [f32; 8] = [-x, y, x, y, -x, -y, x, -y];
+    let (x0, x1, y0, y1) = (l * 2.0 - 1.0, (l + w) * 2.0 - 1.0, 1.0 - t * 2.0, 1.0 - (t + h) * 2.0);
+    let pos: [f32; 8] = [x0, y0, x1, y0, x0, y1, x1, y1];
     let uv: [f32; 8] = [0.0, 0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0];
-    // SAFETY: GL calls on the current context; the pointers outlive the
-    // draw (glTexImage2D copies the texels).
+    // SAFETY: GL calls on the drawing thread; the pointers outlive the
+    // draw.
     unsafe {
-        let mut tex = 0u32;
-        glGenTextures(1, &mut tex);
         glBindTexture(GL_TEXTURE_2D, tex);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB as i32, SPLASH_W, SPLASH_H, 0, GL_RGB, GL_UNSIGNED_BYTE, rgb.as_ptr().cast());
-        glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glViewport(0, 0, sw, sh);
         glMatrixMode(GL_PROJECTION);
         glLoadIdentity();
@@ -434,9 +497,11 @@ pub fn splash() {
         glDisableClientState(GL_TEXTURE_COORD_ARRAY);
         glDisable(GL_TEXTURE_2D);
         glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
-        eglSwapBuffers(DISPLAY.load(Relaxed), SURFACE.load(Relaxed));
         glBindTexture(GL_TEXTURE_2D, 0);
-        glDeleteTextures(1, &tex);
+        if NEW_SURFACE.swap(false, Relaxed) {
+            eglSwapInterval(DISPLAY.load(Relaxed), 1);
+        }
+        eglSwapBuffers(DISPLAY.load(Relaxed), surface);
     }
 }
 
@@ -530,6 +595,12 @@ pub fn idle() {
 /// The pad as the PS2's (every connected pad's buttons together). Also
 /// where the activity's events are handled ([`idle`]).
 pub fn poll() -> piney_input::Raw {
+    poll_with(true)
+}
+
+/// [`poll`], with the on-screen controls' buttons and sticks or without
+/// (the cross saves' screens read taps themselves, [`crate::ui`]).
+pub fn poll_with(touch: bool) -> piney_input::Raw {
     idle();
     let mut held = 0u32;
     let mut sticks = [0f32; 4];
@@ -543,7 +614,7 @@ pub fn poll() -> piney_input::Raw {
     }
     // The on-screen controls: their buttons with the pad's, and a stick a
     // finger holds over the pad's.
-    let (touched, touch_sticks) = crate::touch::read(window_size());
+    let (touched, touch_sticks) = if touch { crate::touch::read(window_size()) } else { (0, [None, None]) };
     buttons |= touched;
     for (i, t) in touch_sticks.into_iter().enumerate() {
         if let Some((x, y)) = t {

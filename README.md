@@ -86,6 +86,20 @@ The first start makes the data it needs from your disc image (in `piney/`
 in the same folder). Saves go in `card/` there. Uninstalling the app
 deletes that folder, saves included: copy `card/` out first.
 
+## Cross saves (optional)
+
+Your memory card can be kept in a secret gist on your own GitHub account,
+so a game saved on Android goes on on the Vita or Switch ports (or PC) and
+back. At the first start the game offers to link: tap **Link GitHub**,
+then **Open GitHub**, which opens `github.com/login/device` in the browser
+with the code copied, ready to paste (or type the code shown on a phone or
+PC). From then on each start syncs before the game begins, and each save is
+uploaded a few seconds after it's made. When both sides changed since the
+last sync, you choose which to keep (the other stays in a backup or the
+gist's history). Hold **Select** (or Back), or touch the screen, as the
+game starts to get the menu back (sync, unlink, play without syncing). The
+link only has GitHub's `gist` scope. Details: `docs/cross-saves.md`.
+
 ## Controls
 
 By position, as on a PS2 pad: the bottom face button is Cross, right

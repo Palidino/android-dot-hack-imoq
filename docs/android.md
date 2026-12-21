@@ -127,6 +127,21 @@ card itself). Those other than the primary are searched after it for the
 disc (`infection.iso` in any, then any `.iso`) and `hd/`; everything else
 stays in the primary folder. Volumes are read once at start.
 
+## Cross saves
+
+The Switch's (`docs/cross-saves.md`): piney-cloud keeps the card folder
+(`card/`) in a secret gist; `cloud.rs` runs the link offer or the sync
+after the port data and before the game, then uploads each save a few
+seconds after the card's last write (`piney_desktop::card::WRITES`).
+`ui.rs` draws its screens (the Switch's, 1280 x 720 over the darkened
+splash, `present::show` fitting them to the screen) in the system's font
+(`/system/fonts/Roboto-Regular.ttf`, by fontdue), and takes taps as well as
+the pad (`present::poll_with(false)`: the on-screen controls' buttons
+left out). The glue's `glue_open_url` (an `ACTION_VIEW` intent) and
+`glue_copy_text` (the clipboard) let the device link itself. rustls /
+ring / webpki-roots build for Android as they are; the manifest has
+`INTERNET`. Its folder: `cloud/` in the app's folder.
+
 ## HD textures
 
 As on the Switch (`hd.rs`, a PCSX2 pack's `.zip` / `.rar` in `hd/`, the

@@ -574,3 +574,15 @@ fn window_scale() -> f32 {
     let (_, sh) = crate::present::screen();
     if wh > 0 && sh > 0 { wh as f32 / sh as f32 } else { 1.0 }
 }
+
+/// The fingers on the screen now: pointer id, and place as shares of the
+/// screen's width and height (for the cross saves' screens, which take
+/// taps themselves).
+pub fn fingers() -> Vec<(i32, f32, f32)> {
+    let mut fingers = [Finger::default(); 10];
+    // SAFETY: room for 10 is passed.
+    let n = unsafe { glue_touches(fingers.as_mut_ptr(), fingers.len() as i32) }.max(0) as usize;
+    let (ww, wh) = crate::present::window_size();
+    let (ww, wh) = (ww.max(1) as f32, wh.max(1) as f32);
+    fingers[..n].iter().map(|f| (f.id, f.x / ww, f.y / wh)).collect()
+}

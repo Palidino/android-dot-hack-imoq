@@ -29,6 +29,12 @@ xxhash-rust = { version = "0.8", features = ["xxh3"] }
 # (RAR5), both pure Rust.
 miniz_oxide = "0.8"
 rar-codec = "0.4"
+# Cross saves through a GitHub gist (src/cloud.rs), shared with the Vita
+# and Switch; Android is on ring's Linux ABI list, so nothing extra.
+piney-cloud = { path = "../piney-cloud" }
+# The cross-save screens' text (src/ui.rs): the system's own font
+# (/system/fonts), rasterized.
+fontdue = "0.9"
 
 [build-dependencies]
 # glue/: the NDK's android_native_app_glue and android-step's own C.

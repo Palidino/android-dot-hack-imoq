@@ -9,6 +9,8 @@
     <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="34" />
 
     <!-- Played with a physical gamepad; a touch screen is not needed. -->
+    <!-- Cross saves: the memory card synced with a GitHub gist (cloud.rs). -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <uses-feature android:name="android.hardware.gamepad" android:required="false" />
     <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
     <uses-feature android:glEsVersion="0x00030000" android:required="true" />

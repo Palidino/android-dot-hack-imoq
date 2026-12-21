@@ -59,6 +59,14 @@ how it fits together.
   phone's size. The d-pad sits over the field HUD's portrait (drawn
   see-through).
 
+- Cross saves (2026-12-21): piney_apples synced from switch-dothack
+  54c1ddc (piney-cloud, `card::WRITES`, the Vita / Switch sides);
+  android-step's `cloud.rs` and `ui.rs` from the Switch's, plus the
+  browser / clipboard for the link (glue's `glue_open_url`,
+  `glue_copy_text`) and taps on the screens; `INTERNET` in the manifest.
+  On the tablet: the offer, the device code from GitHub (HTTPS works),
+  Open GitHub opened Chrome with the code copied.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
@@ -73,3 +81,5 @@ how it fits together.
 
 - 2026-12-21: made from switch-dothack 1209d32 (piney_apples copied as it
   was there; switch-step and vita-step kept in the workspace for syncing).
+- 2026-12-21: piney_apples from switch-dothack 54c1ddc (cross saves),
+  everything but android-step rsynced over.

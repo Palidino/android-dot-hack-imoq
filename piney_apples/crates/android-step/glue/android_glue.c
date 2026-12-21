@@ -393,6 +393,83 @@ const char *glue_external_dirs(void) {
     return out;
 }
 
+// ---- Cross saves (cloud.rs) ----------------------------------------------
+
+// `url` opened in the browser (an ACTION_VIEW intent). 0 when started.
+int glue_open_url(const char *url) {
+    JavaVM *vm = app->activity->vm;
+    JNIEnv *env = NULL;
+    if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) {
+        return 1;
+    }
+    int failed = 1;
+    jclass uri_class = (*env)->FindClass(env, "android/net/Uri");
+    jclass intent_class = (*env)->FindClass(env, "android/content/Intent");
+    if (uri_class && intent_class) {
+        jmethodID parse = (*env)->GetStaticMethodID(env, uri_class, "parse", "(Ljava/lang/String;)Landroid/net/Uri;");
+        jmethodID make = (*env)->GetMethodID(env, intent_class, "<init>", "(Ljava/lang/String;Landroid/net/Uri;)V");
+        jmethodID flags = (*env)->GetMethodID(env, intent_class, "addFlags", "(I)Landroid/content/Intent;");
+        jstring text = (*env)->NewStringUTF(env, url);
+        jstring action = (*env)->NewStringUTF(env, "android.intent.action.VIEW");
+        jobject uri = (*env)->CallStaticObjectMethod(env, uri_class, parse, text);
+        jobject intent = uri ? (*env)->NewObject(env, intent_class, make, action, uri) : NULL;
+        if (intent && !(*env)->ExceptionCheck(env)) {
+            // FLAG_ACTIVITY_NEW_TASK: the browser in a task of its own.
+            jobject same = (*env)->CallObjectMethod(env, intent, flags, (jint)0x10000000);
+            if (same) {
+                (*env)->DeleteLocalRef(env, same);
+            }
+            jobject activity = app->activity->clazz;
+            jclass context = (*env)->GetObjectClass(env, activity);
+            jmethodID start = (*env)->GetMethodID(env, context, "startActivity", "(Landroid/content/Intent;)V");
+            (*env)->CallVoidMethod(env, activity, start, intent);
+            failed = (*env)->ExceptionCheck(env) ? 1 : 0;
+        }
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        failed = 1;
+    }
+    (*vm)->DetachCurrentThread(vm);
+    return failed;
+}
+
+// `text` put on the clipboard (labelled `label`). 0 when done.
+int glue_copy_text(const char *label, const char *text) {
+    JavaVM *vm = app->activity->vm;
+    JNIEnv *env = NULL;
+    if ((*vm)->AttachCurrentThread(vm, &env, NULL) != JNI_OK) {
+        return 1;
+    }
+    int failed = 1;
+    jobject activity = app->activity->clazz;
+    jclass context = (*env)->GetObjectClass(env, activity);
+    jmethodID service = (*env)->GetMethodID(env, context, "getSystemService", "(Ljava/lang/String;)Ljava/lang/Object;");
+    jstring name = (*env)->NewStringUTF(env, "clipboard");
+    jobject board = (*env)->CallObjectMethod(env, activity, service, name);
+    jclass clip_class = (*env)->FindClass(env, "android/content/ClipData");
+    if (board && clip_class && !(*env)->ExceptionCheck(env)) {
+        jmethodID plain = (*env)->GetStaticMethodID(env, clip_class, "newPlainText",
+                                                    "(Ljava/lang/CharSequence;Ljava/lang/CharSequence;)Landroid/content/ClipData;");
+        jobject clip = (*env)->CallStaticObjectMethod(env, clip_class, plain, (*env)->NewStringUTF(env, label),
+                                                      (*env)->NewStringUTF(env, text));
+        jclass board_class = (*env)->GetObjectClass(env, board);
+        jmethodID set = (*env)->GetMethodID(env, board_class, "setPrimaryClip", "(Landroid/content/ClipData;)V");
+        if (clip && set) {
+            (*env)->CallVoidMethod(env, board, set, clip);
+            failed = (*env)->ExceptionCheck(env) ? 1 : 0;
+        }
+    }
+    if ((*env)->ExceptionCheck(env)) {
+        (*env)->ExceptionDescribe(env);
+        (*env)->ExceptionClear(env);
+        failed = 1;
+    }
+    (*vm)->DetachCurrentThread(vm);
+    return failed;
+}
+
 // The app's private folder, for when shared storage is not there.
 const char *glue_internal_dir(void) {
     return app->activity->internalDataPath;

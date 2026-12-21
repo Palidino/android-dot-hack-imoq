@@ -34,6 +34,7 @@ use piney_input::Buttons;
 
 mod bench;
 mod check;
+mod cloud;
 mod game;
 mod gl_draw;
 mod gles;
@@ -42,6 +43,7 @@ mod movie;
 mod present;
 mod sound;
 mod touch;
+mod ui;
 mod watch;
 
 /// The app's folder: where the disc, the port data, the card, the log and
@@ -205,7 +207,7 @@ pub(crate) fn story_pads() -> Vec<piney_input::Raw> {
 }
 
 /// The folder standing for memory card slot 1.
-fn card() -> PathBuf {
+pub(crate) fn card() -> PathBuf {
     data("card")
 }
 
@@ -577,6 +579,14 @@ fn main() {
         }
     }
     piney_data::store::use_disc(volume, PathBuf::from(disc));
+    // Cross saves: the link offer or the sync with the GitHub gist, before
+    // the game reads the card; then each save uploaded as the game makes
+    // it. Not in the test modes, which start without the player's card.
+    if !story().exists() && !bench().exists() {
+        cloud::at_boot();
+        cloud::uploads();
+    }
+    present::splash_done();
     // The game on a thread of its own: it steps the next frame while this
     // thread batches and draws the one before.
     let wide = !narrow().exists();
