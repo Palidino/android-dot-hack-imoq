@@ -69,28 +69,84 @@ pub(crate) fn folders() -> Vec<PathBuf> {
     BASE.get().into_iter().chain(REMOVABLE.get().into_iter().flatten()).cloned().collect()
 }
 
-/// The whole disc: `infection.iso` in one of the app's [`folders`] (the
-/// first that has it), or else the one `.iso` there (the first folder that
-/// has any, by name). `infection.iso` in [`BASE`] when there is none.
+/// The whole disc: [`DISC`] (any case) in one of the app's [`folders`],
+/// the first that has it; in [`BASE`] when none has (the screen then says
+/// where it goes, [`no_disc`]).
 fn find_disc() -> PathBuf {
-    let folders = folders();
-    if let Some(named) = folders.iter().map(|f| f.join("infection.iso")).find(|p| p.is_file()) {
-        return named;
+    folders().iter().find_map(|f| disc_in(f)).unwrap_or_else(|| data(DISC))
+}
+
+/// The disc image's name: matched in any case (`Infection.ISO` too).
+const DISC: &str = "infection.iso";
+
+/// [`DISC`] in `folder`, whatever its case.
+fn disc_in(folder: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .map(|e| e.path())
+        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(DISC)) && p.is_file())
+}
+
+/// Other `.iso` files in the app's folders (any that may be the disc,
+/// misnamed), by name.
+fn other_isos() -> Vec<String> {
+    let mut found: Vec<String> = folders()
+        .iter()
+        .flat_map(|f| std::fs::read_dir(f).into_iter().flatten().flatten())
+        .filter_map(|e| e.file_name().into_string().ok())
+        .filter(|n| n.to_ascii_lowercase().ends_with(".iso"))
+        .collect();
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// A folder or file as the player finds it: from a file manager or a
+/// computer over USB, under "Internal storage" or the SD card (the system
+/// path otherwise).
+fn shown(p: &Path) -> String {
+    let s = p.to_string_lossy();
+    if let Some(rest) = s.strip_prefix("/storage/emulated/0/") {
+        return format!("Internal storage/{rest}");
     }
-    for folder in &folders {
-        let mut isos: Vec<PathBuf> = std::fs::read_dir(folder)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .map(|e| e.path())
-            .filter(|p| p.extension().is_some_and(|x| x.eq_ignore_ascii_case("iso")) && p.is_file())
-            .collect();
-        isos.sort();
-        if let Some(iso) = isos.into_iter().next() {
-            return iso;
+    if let Some(rest) = s.strip_prefix("/storage/") {
+        if let Some((_, rest)) = rest.split_once('/') {
+            return format!("SD card/{rest}");
         }
     }
-    data("infection.iso")
+    s.into_owned()
+}
+
+/// "log.txt has the details", for the fatal screens.
+pub(crate) fn see_log() -> String {
+    format!("\n\nlog.txt in {} has the details.", shown(&data("")))
+}
+
+/// What the screen says when the disc image `disc` can't be opened
+/// (`err`, the reason): where the image goes (the app's folder, on the
+/// device or an SD card), or that the one found isn't the game.
+fn no_disc(disc: &Path, err: &str) -> String {
+    if disc.exists() {
+        return format!(
+            "The disc image could not be read:\n{}\n{err}\n\nIt has to be a copy of .hack//Infection's disc \
+             (SLUS-20267), as an .iso named {DISC}. Replace it with yours, then start the game again.",
+            shown(disc)
+        );
+    }
+    let mut msg = format!(
+        "No disc image found.\n\nCopy your own .hack//Infection disc (SLUS-20267), as an .iso named {DISC}, into \
+         this app's folder:\n"
+    );
+    for f in folders() {
+        msg += &format!("{}\n", shown(&f));
+    }
+    msg += "\n(from a computer over USB, or a file manager that can reach Android/data), then start the game again.";
+    if let Some(first) = other_isos().first() {
+        msg += &format!("\n\n{first} is there: rename it to {DISC}.");
+    }
+    msg
 }
 
 /// The port's folder (`PINEY_HOME`): the disc's port data, made once from
@@ -551,7 +607,7 @@ fn main() {
         Ok(v) => v,
         Err(e) => {
             eprintln!("android-step: {disc}: {e} (copy your disc image there)");
-            present::failed();
+            ui::fatal(&no_disc(Path::new(disc), &e.to_string()));
         }
     };
     piney_build::use_disc(volume, Path::new(disc));
@@ -575,7 +631,12 @@ fn main() {
         Ok(false) => {}
         Err(e) => {
             eprintln!("android-step: port data: {e}");
-            present::failed();
+            ui::fatal(&format!(
+                "The game's data could not be made from the disc image:\n{e}\n\nCheck that {} is a whole, \
+                 unmodified copy of .hack//Infection (SLUS-20267), and that the device has room.{}",
+                shown(Path::new(disc)),
+                see_log()
+            ));
         }
     }
     piney_data::store::use_disc(volume, PathBuf::from(disc));
@@ -665,7 +726,7 @@ fn main() {
         };
         let Some(game::Stepped { frame, step, in_scene, menus, frame_rate, overlay, title: t }) = next else {
             eprintln!("android-step: the game's thread stopped");
-            present::failed();
+            ui::fatal(&format!("The game stopped unexpectedly.{}", see_log()));
         };
         let t0 = std::time::Instant::now();
         let t1 = t0;

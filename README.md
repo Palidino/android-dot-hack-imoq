@@ -26,8 +26,9 @@ with a real controller (the emulator's gamepad key events work).
   app's folder, on the device or an SD card)
 - On-screen touch controls, hidden while a gamepad is in use
 
-If something goes wrong, `log.txt` in the app's folder (and `adb logcat -s
-android-step`) says how far it got.
+If the disc image is missing or isn't the game, it says so on screen and
+names the folder it goes in. If something else goes wrong, `log.txt` in
+the app's folder (and `adb logcat -s android-step`) says how far it got.
 
 ## What you need
 
@@ -70,7 +71,8 @@ On macOS (Linux should work the same):
    ```
 
    Over USB the folder is `Android/data/net.pineyapples.dothack/files/` on
-   the device's storage. Any one `.iso` there is used.
+   the device's storage. The image must be named `infection.iso` (any
+   case); the game says so if it finds another name there.
 
    **On an SD card** (or a USB drive): start the app once with the card in,
    which makes the app's folder on it, then copy the disc to

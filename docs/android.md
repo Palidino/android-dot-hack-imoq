@@ -113,8 +113,8 @@ from x = 0).
 
 `/storage/emulated/0/Android/data/net.pineyapples.dothack/files/`
 (`externalDataPath`; no storage permission, reachable by `adb push` and
-over USB), else the app's private folder: `infection.iso` (or any one
-`.iso`), `piney/`, `card/`, `log.txt` (also logcat, tag `android-step`),
+over USB), else the app's private folder: `infection.iso` (that name in
+any case, nothing else), `piney/`, `card/`, `log.txt` (also logcat, tag `android-step`),
 `watch.txt`, `hd/`, and the flag files: the Switch's (`narrow`, `opening`,
 `town`, `playtown`, `field`, `story` + `pads.txt`, `shot`, `noreads`,
 `noshadows`, `bench`, `finish`, `gpuskip`, `nohd`, `hdfull`) and `720p`.
@@ -124,8 +124,17 @@ Removable volumes (SD cards, USB drives): the glue asks
 field for it), which lists the app's folder on every mounted volume and
 makes each (an app may not make `Android/data/<package>` on a removable
 card itself). Those other than the primary are searched after it for the
-disc (`infection.iso` in any, then any `.iso`) and `hd/`; everything else
+disc (`infection.iso`, any case) and `hd/`; everything else
 stays in the primary folder. Volumes are read once at start.
+
+## When the game can't start
+
+`ui::fatal` (the Switch's): the cross saves' screen with the reason and
+a Quit button, in place of a red screen, for no disc image (it names the
+app's folders, on the device and SD cards, as a file manager or a
+computer shows them: `Internal storage/...`, `SD card/...`), one that
+isn't the game, the port data not made, or the game's thread stopped.
+Quit is tapped, or A (B, Back) pressed.
 
 ## Cross saves
 

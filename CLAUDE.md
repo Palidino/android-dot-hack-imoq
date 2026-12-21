@@ -70,14 +70,23 @@ how it fits together.
   (log: "Downloaded .hack//Infection."; no backup, the tablet had none).
   Not yet seen: a save made on Android uploaded and picked up elsewhere.
 
+- Missing disc (2026-12-21, from the Switch's uncommitted change of the
+  same day): `ui::fatal` in place of `present::failed` (removed), with
+  `no_disc` naming the app's folders. On the emulator: no .iso, and a
+  1 MB junk game.iso ("no primary volume descriptor"), each its screen;
+  Quit by tap and by a gamepad's A. Then (the user's ask) only
+  `infection.iso` in any case is taken (no other `.iso`); the screen
+  names it and any other `.iso` found ("rename it to infection.iso").
+  On the emulator: `INFECTION.ISO` found, `game.iso` refused with the
+  hint. (A case-only `mv` on emulated storage is a no-op: go through a
+  temporary name.)
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
    position, frame pacing at 90 / 120 Hz, Adreno's 256 uniform vectors
    (skin shader may not link: CPU models fallback).
-2. A message on screen when the disc is missing (now only a red screen and
-   the log).
-3. Performance on a mid-range phone; the client-array draws upload the
+2. Performance on a mid-range phone; the client-array draws upload the
    vertex range per draw (a per-frame VBO could save that).
 
 ## Synced from switch-dothack
