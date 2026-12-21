@@ -7,12 +7,14 @@
 //!
 //! Layout, in `s` (a face button's width: about 0.45 inch, from the
 //! screen's density, kept between 9% and 16% of the screen's height):
-//! the left stick in the bottom-left corner and the d-pad above it; the
-//! face buttons bottom-right and the right stick left of them; L1 / L2 and
-//! R1 / R2 in the top corners; SELECT and START at the top's middle.
+//! the two sides mirror each other: the d-pad bottom left and the face
+//! buttons bottom right, each stick beside them towards the middle; L1 /
+//! L2 and R1 / R2 in the top corners; SELECT and START at the top's middle.
 //!
-//! - The sticks take the finger that comes down on them and keep it until
-//!   it lifts, wherever it slides; full tilt is 0.9 `s` from the middle.
+//! - The sticks float: a finger that comes down on its half of the screen
+//!   anywhere but a button takes that side's stick, centred where it
+//!   landed, until it lifts (wherever it slides); full tilt is 0.9 `s`
+//!   from there. Untouched, each stick is drawn at its place above.
 //! - The d-pad takes any finger over it, by its angle (eight ways), so a
 //!   finger can roll between directions.
 //! - A face button takes any finger within 0.75 `s` of its middle: between
@@ -88,8 +90,8 @@ const fn at(x: f32, y: f32, right: bool, bottom: bool) -> At {
     At { x, y, right, bottom }
 }
 
-const L_STICK: At = at(1.7, 1.7, false, true);
-const DPAD: At = at(1.7, 4.3, false, true);
+const L_STICK: At = at(4.6, 1.2, false, true);
+const DPAD: At = at(2.0, 2.4, false, true);
 const FACE: At = at(2.0, 2.4, true, true);
 const R_STICK: At = at(4.6, 1.2, true, true);
 /// Face buttons from the cluster's middle (x right, y down), in `s`.
@@ -112,19 +114,21 @@ const SMALL: [(At, f32, u32, Buttons); 6] = [
 /// SELECT and START are placed from the screen's middle.
 const MIDDLE: [bool; 6] = [false, false, false, false, true, true];
 
-/// A stick's base radius, how far its finger reaches full tilt, and how
-/// far out a finger coming down still takes it (in `s`).
+/// A stick's base radius and how far its finger reaches full tilt (in
+/// `s`).
 const STICK_BASE: f32 = 1.15;
 const STICK_FULL: f32 = 0.9;
-const STICK_TAKE: f32 = 1.6;
 const DPAD_SIZE: f32 = 2.4;
 
 /// What the controls hold now.
 #[derive(Default)]
 struct State {
-    /// The finger each stick took, and its offset from the middle (-1..1,
-    /// down positive).
-    sticks: [Option<(i32, f32, f32)>; 2],
+    /// The finger each stick took, the middle it came down at (screen
+    /// heights from the top left), and its offset from there (-1..1, down
+    /// positive).
+    sticks: [Option<Held>; 2],
+    /// The fingers down at the last read (a finger not among them is new).
+    known: Vec<i32>,
     buttons: u32,
     /// The d-pad's lit arms: up, down, left, right.
     dpad: [bool; 4],
@@ -133,8 +137,16 @@ struct State {
     off: Option<bool>,
 }
 
+#[derive(Clone, Copy)]
+struct Held {
+    id: i32,
+    centre: (f32, f32),
+    offset: (f32, f32),
+}
+
 static STATE: Mutex<State> = Mutex::new(State {
     sticks: [None, None],
+    known: Vec::new(),
     buttons: 0,
     dpad: [false; 4],
     shown: false,
@@ -161,6 +173,44 @@ fn place(a: At, middle: bool, aspect: f32, s: f32) -> (f32, f32) {
     (x, y)
 }
 
+/// The buttons a finger at (`x`, `y`) is on, and the d-pad's arms it lights
+/// (up, down, left, right); `None` when it is on no button (the d-pad's
+/// whole disc counts, its dead middle too).
+fn buttons_at(x: f32, y: f32, aspect: f32, s: f32) -> Option<(u32, [bool; 4])> {
+    let mut on = false;
+    let mut buttons = 0u32;
+    let mut dpad = [false; 4];
+    let (dx0, dy0) = place(DPAD, false, aspect, s);
+    let (dx, dy) = (x - dx0, y - dy0);
+    let r = (dx * dx + dy * dy).sqrt();
+    if r < DPAD_SIZE * 0.6 * s {
+        on = true;
+        if r > 0.2 * s {
+            // Eight ways by the angle: 0 right, 2 down, 4 left, 6 up (y is
+            // down).
+            let eighth = ((dy.atan2(dx) / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8);
+            dpad = [matches!(eighth, 5..=7), matches!(eighth, 1..=3), matches!(eighth, 3..=5), matches!(eighth, 7 | 0 | 1)];
+        }
+    }
+    let (fx, fy) = place(FACE, false, aspect, s);
+    for (ox, oy, _, b) in FACE_BUTTONS {
+        let (bx, by) = (fx + ox * s, fy + oy * s);
+        if ((x - bx).powi(2) + (y - by).powi(2)).sqrt() < 0.75 * s {
+            buttons |= b.0;
+            on = true;
+        }
+    }
+    for ((a, size, _, b), middle) in SMALL.into_iter().zip(MIDDLE) {
+        let (bx, by) = place(a, middle, aspect, s);
+        let half = size * 0.6 * s;
+        if (x - bx).abs() < half && (y - by).abs() < half {
+            buttons |= b.0;
+            on = true;
+        }
+    }
+    on.then_some((buttons, dpad))
+}
+
 /// What the touch screen holds: PS2 buttons, and each stick's (x, y) as
 /// -1..1 (down positive) when a finger has it. Called once a frame, by
 /// [`crate::present::poll`].
@@ -181,62 +231,32 @@ pub fn read(window: (i32, i32)) -> (u32, [Option<(f32, f32)>; 2]) {
     // Each finger at 1 = the screen's height.
     let pos = |f: &Finger| (f.x / wh, f.y / wh);
 
-    // The sticks: a finger kept while down; a new one taken if it is near.
-    let mut taken = [None::<i32>; 2];
-    for (i, centre) in [L_STICK, R_STICK].into_iter().enumerate() {
-        let (cx, cy) = place(centre, false, aspect, s);
-        let keep = st.sticks[i].and_then(|(id, _, _)| fingers.iter().find(|f| f.id == id));
-        let finger = keep.or_else(|| {
-            fingers.iter().find(|f| {
-                let (x, y) = pos(f);
-                let free = !st.sticks.iter().flatten().any(|(id, _, _)| *id == f.id) && taken[0] != Some(f.id);
-                free && ((x - cx).powi(2) + (y - cy).powi(2)).sqrt() < STICK_TAKE * s
-            })
-        });
-        st.sticks[i] = finger.map(|f| {
-            let (x, y) = pos(f);
-            let (mut dx, mut dy) = ((x - cx) / (STICK_FULL * s), (y - cy) / (STICK_FULL * s));
-            let len = (dx * dx + dy * dy).sqrt();
-            if len > 1.0 {
-                dx /= len;
-                dy /= len;
-            }
-            (f.id, dx, dy)
-        });
-        taken[i] = st.sticks[i].map(|(id, _, _)| id);
+    // A stick keeps its finger while it is down.
+    for held in &mut st.sticks {
+        *held = held.and_then(|h| fingers.iter().find(|f| f.id == h.id).map(|f| Held { offset: tilt(h.centre, pos(f), s), ..h }));
     }
-
     let mut buttons = 0u32;
     let mut dpad = [false; 4];
-    let (dx0, dy0) = place(DPAD, false, aspect, s);
-    let (fx, fy) = place(FACE, false, aspect, s);
-    for f in fingers.iter().filter(|f| !taken.contains(&Some(f.id))) {
+    for f in fingers {
+        if st.sticks.iter().flatten().any(|h| h.id == f.id) {
+            continue;
+        }
         let (x, y) = pos(f);
-        // The d-pad: eight ways by the angle, none near its middle.
-        let (dx, dy) = (x - dx0, y - dy0);
-        let r = (dx * dx + dy * dy).sqrt();
-        if r < DPAD_SIZE * 0.6 * s && r > 0.2 * s {
-            let eighth = ((dy.atan2(dx) / std::f32::consts::FRAC_PI_4).round() as i32).rem_euclid(8);
-            // 0 right, 2 down, 4 left, 6 up (y is down).
-            dpad[3] |= matches!(eighth, 7 | 0 | 1);
-            dpad[1] |= matches!(eighth, 1 | 2 | 3);
-            dpad[2] |= matches!(eighth, 3 | 4 | 5);
-            dpad[0] |= matches!(eighth, 5 | 6 | 7);
+        let on = buttons_at(x, y, aspect, s);
+        let side = usize::from(x >= aspect / 2.0);
+        if on.is_none() && !st.known.contains(&f.id) && st.sticks[side].is_none() {
+            // A new finger off the buttons: its side's stick, centred here.
+            st.sticks[side] = Some(Held { id: f.id, centre: (x, y), offset: (0.0, 0.0) });
+            continue;
         }
-        for (ox, oy, _, b) in FACE_BUTTONS {
-            let (bx, by) = (fx + ox * s, fy + oy * s);
-            if ((x - bx).powi(2) + (y - by).powi(2)).sqrt() < 0.75 * s {
-                buttons |= b.0;
-            }
-        }
-        for ((a, size, _, b), middle) in SMALL.into_iter().zip(MIDDLE) {
-            let (bx, by) = place(a, middle, aspect, s);
-            let half = size * 0.6 * s;
-            if (x - bx).abs() < half && (y - by).abs() < half {
-                buttons |= b.0;
+        if let Some((b, d)) = on {
+            buttons |= b;
+            for (lit, on) in dpad.iter_mut().zip(d) {
+                *lit |= on;
             }
         }
     }
+    st.known = fingers.iter().map(|f| f.id).collect();
     for (lit, b) in dpad.iter().zip([Buttons::UP, Buttons::DOWN, Buttons::LEFT, Buttons::RIGHT]) {
         if *lit {
             buttons |= b.0;
@@ -247,8 +267,19 @@ pub fn read(window: (i32, i32)) -> (u32, [Option<(f32, f32)>; 2]) {
     }
     st.buttons = buttons;
     st.dpad = dpad;
-    let sticks = st.sticks.map(|k| k.map(|(_, x, y)| (x, y)));
-    (buttons, sticks)
+    (buttons, st.sticks.map(|h| h.map(|h| h.offset)))
+}
+
+/// A stick's tilt for a finger at `at` from the middle `centre`: -1..1 a
+/// way, kept within the circle.
+fn tilt(centre: (f32, f32), at: (f32, f32), s: f32) -> (f32, f32) {
+    let (mut dx, mut dy) = ((at.0 - centre.0) / (STICK_FULL * s), (at.1 - centre.1) / (STICK_FULL * s));
+    let len = (dx * dx + dy * dy).sqrt();
+    if len > 1.0 {
+        dx /= len;
+        dy /= len;
+    }
+    (dx, dy)
 }
 
 const GL_VERTEX_SHADER: u32 = 0x8B31;
@@ -447,9 +478,9 @@ pub fn draw(screen: (i32, i32)) {
     let mut quads: Vec<((f32, f32), f32, u32, f32)> = Vec::new();
     let held = |b: Buttons| if st.buttons & b.0 != 0 { ALPHA_HELD } else { ALPHA };
     for (i, (centre, tile)) in [(L_STICK, T_STICK_L), (R_STICK, T_STICK_R)].into_iter().enumerate() {
-        let (cx, cy) = place(centre, false, aspect, s);
+        let (cx, cy) = st.sticks[i].map_or_else(|| place(centre, false, aspect, s), |h| h.centre);
         quads.push(((cx, cy), STICK_BASE * 2.0 * s, T_RING, ALPHA));
-        let (ox, oy, a) = st.sticks[i].map_or((0.0, 0.0, ALPHA), |(_, x, y)| (x, y, ALPHA_HELD));
+        let (ox, oy, a) = st.sticks[i].map_or((0.0, 0.0, ALPHA), |h| (h.offset.0, h.offset.1, ALPHA_HELD));
         quads.push(((cx + ox * STICK_FULL * s, cy + oy * STICK_FULL * s), 1.2 * s, tile, a));
     }
     let dpad = place(DPAD, false, aspect, s);

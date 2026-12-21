@@ -93,10 +93,12 @@ Circle, left Square, top Triangle; bumpers L1 / R1, triggers L2 / R2, stick
 clicks L3 / R3, Start and Select (or Back / View). **L1 + R1 + Select +
 Start** quits.
 
-Without a gamepad, a PS2 pad is drawn over the picture: the left stick
-bottom left with the D-pad above it, the face buttons bottom right with the
-right stick beside them, L1 / L2 and R1 / R2 in the top corners, Select and
-Start at the top. The sticks follow a finger that lands on them until it
-lifts; a finger between two face buttons presses both. The controls hide as
+Without a gamepad, a PS2 pad is drawn over the picture, the two sides
+mirrored: the D-pad bottom left and the face buttons bottom right, each
+stick beside them towards the middle, L1 / L2 and R1 / R2 in the top
+corners, Select and Start at the top. The sticks float: put a thumb down
+anywhere on a half of the screen that isn't a button and that side's stick
+centres there, following the thumb until it lifts. A finger between two
+face buttons presses both. The controls hide as
 soon as a gamepad is used and come back at the next touch. To never show
 them, put an empty file named `notouch` in the app's folder.

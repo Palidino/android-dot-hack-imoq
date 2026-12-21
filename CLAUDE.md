@@ -53,8 +53,11 @@ how it fits together.
   in `present::poll`. On the tablet by `adb shell input motionevent`:
   every button with the right PS2 bit (the log's `touch: buttons`), the
   d-pad's 8 ways, both sticks (Kite walked), hidden after a gamepad
-  key; 30 fps kept. Not yet: a real hand on it, a phone's size. The
-  left stick sits over the field HUD's portrait (drawn see-through).
+  key; 30 fps kept. Then (the user's ask) the sides mirrored and the
+  sticks floating (a thumb down off the buttons centres its half's
+  stick there), checked the same way. Not yet: a real hand on it, a
+  phone's size. The d-pad sits over the field HUD's portrait (drawn
+  see-through).
 
 ## Next
 

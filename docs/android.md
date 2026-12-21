@@ -92,6 +92,9 @@ is false and the batch places models on the CPU, as before GPU models
   button about 0.45 in, 9-16% of the screen's height. Art: Kenney's Input
   Prompts (CC0), `port/android/art/touch/`, put in one atlas by
   `build.sh`. Hidden after a gamepad is used; never with `notouch`.
+  The sides mirror (d-pad / face buttons in the bottom corners, the
+  sticks beside them). The sticks float: a new finger off every button
+  takes its half's stick, centred where it landed, until it lifts.
 - Frame clock: phones refresh at 60, 90 or 120 Hz, so the swap interval
   cannot pace the game as on the consoles. `present::swap` sleeps to each
   frame's time (`rate` / 59.94 s after the last, restarting after a
