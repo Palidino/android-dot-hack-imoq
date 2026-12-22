@@ -102,12 +102,16 @@ is false and the batch places models on the CPU, as before GPU models
 
 ## Widescreen
 
-The wide picture (The World, cutscenes, the title and menus) spans at most
-16:9, centred, black beyond. The Switch and Vita screens are 16:9, where it
-was checked; phones are often 20:9 or wider, where the scenes' backdrops
-end and the left edge showed black (the emulator, 2833 x 1344). `Viewport::
-wide` is the wide picture's size, centred on the frame (it was the window
-from x = 0).
+The wide picture (The World, cutscenes, the title and menus) spans the
+whole screen, however wide (`present::wide_view`). On the emulator at
+2833 x 1344 (2.1:1): Mac Anu, its menus, a field, the opening cutscene and
+Infection's title fill it with nothing missing at the sides. With the
+`16x9` flag file it stops at 16:9 (the Switch's and Vita's screens),
+centred, black beyond. `Viewport::wide` is the wide picture's size,
+centred on the frame. (It was capped at 16:9 at first, after the left edge
+showed black on the emulator; that was the wide picture placed from x = 0
+rather than centred, since fixed. Not yet seen wider than 2.1:1, nor the
+desktop's and top page's backdrops.)
 
 ## Folders
 
@@ -118,7 +122,8 @@ names, told apart by what is on them; see "Which game"), `game.txt` (the
 last game picked), `piney/` (`data/<game>-<size>/` a disc), `card/`, `log.txt` (also logcat, tag `android-step`),
 `watch.txt`, `hd/` (`hd-mutation/` and so on for the later games), and the flag files: the Switch's (`narrow`, `opening`,
 `town`, `playtown`, `field`, `story` + `pads.txt`, `shot`, `noreads`,
-`noshadows`, `bench`, `finish`, `gpuskip`, `nohd`, `hdfull`) and `720p`.
+`noshadows`, `bench`, `finish`, `gpuskip`, `nohd`, `hdfull`), `720p` and
+`16x9`.
 
 Removable volumes (SD cards, USB drives): the glue asks
 `Context.getExternalFilesDirs(null)` through JNI (NativeActivity has no

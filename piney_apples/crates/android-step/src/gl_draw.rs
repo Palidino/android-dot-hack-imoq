@@ -137,7 +137,7 @@ pub struct Viewport {
     pub w: i32,
     pub h: i32,
     /// Widescreen: the wide picture's width and height, centred on the
-    /// frame (the whole window up to 16:9; see `present::wide_view`), which
+    /// frame (the whole window, or up to 16:9; see `present::wide_view`), which
     /// the picture fills at the scale it has in `x`..`w` - 3D past the frame's
     /// sides shows at the window's sides, 2D stays the frame's shape in
     /// the middle but for a piece spanning the whole frame (a fade, a
@@ -452,7 +452,7 @@ impl Renderer {
             glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
             let (wx, wy, ww, wh) = match view.wide {
                 // Centred on the frame (narrower than the screen when the
-                // screen is wider than present::WIDEST).
+                // screen is wider than 16:9 with the `16x9` flag).
                 Some((w, h)) => (view.x + (view.w - w) / 2, view.y, w, h),
                 None => (view.x, view.y, view.w, view.h),
             };

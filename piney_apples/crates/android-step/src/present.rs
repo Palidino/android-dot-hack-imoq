@@ -661,18 +661,20 @@ pub fn view() -> crate::gl_draw::Viewport {
     }
 }
 
-/// The widest the wide picture goes: 16:9, as the Switch's and Vita's
-/// screens, where it was checked. Phones are often wider (20:9 and more):
-/// past this the scenes' edges show (sky and backdrops end), so the rest
-/// is left black.
-const WIDEST: f32 = 16.0 / 9.0;
+/// With this flag file in the app's folder, the wide picture goes no
+/// wider than 16:9 (the Switch's and Vita's screens), centred, black
+/// beyond. Without it, it spans the whole screen, however wide: Mac Anu, a
+/// field, the opening cutscene and the title were checked at 2.1:1.
+fn widest_16x9() -> std::path::PathBuf {
+    crate::data("16x9")
+}
 
-/// [`view`] across the screen, up to [`WIDEST`]
-/// ([`crate::gl_draw::Viewport::wide`]).
+/// [`view`] across the screen ([`crate::gl_draw::Viewport::wide`]), or up
+/// to 16:9 with [`widest_16x9`].
 pub fn wide_view() -> crate::gl_draw::Viewport {
     let (sw, _) = screen();
     let v = view();
-    let w = sw.min((v.h as f32 * WIDEST).round() as i32);
+    let w = if widest_16x9().exists() { sw.min((v.h as f32 * 16.0 / 9.0).round() as i32) } else { sw };
     crate::gl_draw::Viewport { wide: Some((w, v.h)), ..v }
 }
 

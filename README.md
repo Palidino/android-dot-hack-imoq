@@ -23,8 +23,9 @@ title, New Game into the opening, and Mac Anu with models, shadows and the
 HUD, with sound, at the game's own frame rate. Mutation on the emulator:
 its movie and title. Not yet tried on a phone.
 
-- Widescreen in The World, cutscenes, the title and menus, up to 16:9
-  (wider phones get black bars at the sides)
+- Widescreen in The World, cutscenes, the title and menus, across the
+  whole screen however wide (an empty file named `16x9` in the app's
+  folder keeps it to 16:9, as on the Switch and Vita)
 - HD textures from a PCSX2 texture pack (`.rar` / `.zip` in `hd/` in the
   app's folder, on the device or an SD card, for Infection; `hd-mutation/`,
   `hd-outbreak/` and `hd-quarantine/` for the others)

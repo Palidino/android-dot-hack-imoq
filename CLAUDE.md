@@ -98,6 +98,11 @@ how it fits together.
   title, sound on, no GL errors; the no-disc screen. Outbreak /
   Quarantine not tried on Android.
 
+- Full-screen wide (2026-12-21, the user's ask): the wide picture spans
+  the whole screen, not at most 16:9 (`16x9` flag file for the old cap).
+  On the emulator (2.1:1): Mac Anu and its menus, a field, the opening,
+  the title. Not seen: wider than 2.1:1, the desktop / top page.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
