@@ -219,13 +219,18 @@ impl Ui {
     /// Shows `msg` with `buttons` and waits, a frame at a time, until one
     /// is tapped or pressed (A), B or Back is, or `done` says to close the
     /// screen. With no buttons only `done` ends it.
-    pub fn dialog(&mut self, msg: &str, buttons: &[&str], mut done: impl FnMut() -> bool) -> Pressed {
+    pub fn dialog(&mut self, msg: &str, buttons: &[&str], done: impl FnMut() -> bool) -> Pressed {
+        self.dialog_from(msg, buttons, 0, done)
+    }
+
+    /// [`Ui::dialog`], with button `first` (from 0) chosen at the start.
+    pub fn dialog_from(&mut self, msg: &str, buttons: &[&str], first: usize, mut done: impl FnMut() -> bool) -> Pressed {
         let hint = match buttons.len() {
             0 => String::new(),
             1 => format!("Tap {} (or press A)", buttons[0]),
             _ => "Tap a button, or Left / Right and A     B: back".to_owned(),
         };
-        let mut chosen = 0usize;
+        let mut chosen = first.min(buttons.len().saturating_sub(1));
         // Buttons already down when the screen opens (the last screen's A)
         // count only once let go of; fingers already down, likewise.
         let mut held = present::poll_with(false).buttons;

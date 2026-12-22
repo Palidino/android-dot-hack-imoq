@@ -1,14 +1,17 @@
 #!/bin/sh
-# Build .hack//Infection for Android: android-step (piney_apples's
-# crates/android-step, the game's Session drawn with OpenGL ES 3) as
-# port/android/build/dothack-infection.apk, for arm64 phones, tablets and
-# TV boxes with a physical gamepad.
+# Build .hack//IMOQ (Infection, Mutation, Outbreak, Quarantine) for
+# Android: android-step (piney_apples's crates/android-step, the game's
+# Session drawn with OpenGL ES 3) as port/android/build/dothack-imoq.apk,
+# for arm64 phones, tablets and TV boxes. The package stays
+# net.pineyapples.dothack, so it installs over the Infection build with
+# its saves and data.
 #
 #   sh port/android/build.sh            # build the APK
 #   sh port/android/build.sh install    # ... and install it with adb
 #
-# The APK holds nothing of the game's: copy your disc image into the app's
-# folder (see README.md); the first start makes its port data.
+# The APK holds nothing of the games': copy your disc images (any .iso
+# names) into the app's folder (see README.md); a game's first start makes
+# its port data.
 #
 # Needs: Rust (stable) with the aarch64-linux-android target
 # (`rustup target add aarch64-linux-android`), the Android SDK with an NDK,
@@ -83,12 +86,12 @@ if [ ! -f "$key" ]; then
         -dname "CN=dothack-android" >/dev/null 2>&1
 fi
 "$BUILD_TOOLS/apksigner" sign --ks "$key" --ks-pass pass:android --ks-key-alias dothack \
-    --out "$out/dothack-infection.apk" "$out/aligned.apk"
-rm -f "$out/unsigned.apk" "$out/aligned.apk" "$out/dothack-infection.apk.idsig"
+    --out "$out/dothack-imoq.apk" "$out/aligned.apk"
+rm -f "$out/unsigned.apk" "$out/aligned.apk" "$out/dothack-imoq.apk.idsig"
 
-ls -l "$out/dothack-infection.apk"
+ls -l "$out/dothack-imoq.apk"
 if [ "${1:-}" = install ]; then
-    adb install -r "$out/dothack-infection.apk"
+    adb install -r "$out/dothack-imoq.apk"
 fi
-echo "Then copy your disc image to the app's folder:"
-echo "  adb push infection.iso /sdcard/Android/data/net.pineyapples.dothack/files/infection.iso"
+echo "Then copy your disc images (Infection's is needed) to the app's folder:"
+echo "  adb push infection.iso /sdcard/Android/data/net.pineyapples.dothack/files/"

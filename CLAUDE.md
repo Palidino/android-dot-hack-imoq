@@ -1,6 +1,7 @@
 # android-dothack
 
-Porting .hack//Infection (PS2, SLUS-20267) to Android as an APK, from the
+Porting .hack//IMOQ (the four PS2 games: Infection SLUS-20267, Mutation,
+Outbreak, Quarantine) to Android as an APK, from the
 Switch port in `../switch-dothack` (itself from `../vita-dothack`). The game
 logic is piney_apples (`piney_apples/`, a copy of switch-dothack's); the
 Android runner is its crate `crates/android-step` (made from
@@ -10,7 +11,9 @@ how it fits together.
 ## State (2026-12-21)
 
 - `sh port/android/build.sh [install]` ->
-  `port/android/build/dothack-infection.apk` (~18 MB). NativeActivity, no
+  `port/android/build/dothack-imoq.apk` (~25 MB; piney-gen's saved disc
+  locations built in). Package still `net.pineyapples.dothack`, label
+  ".hack//IMOQ". NativeActivity, no
   Java, no Gradle (aapt2 / zipalign / apksigner from the SDK). Stable Rust
   1.100 + `aarch64-linux-android`, NDK 26.1, platform android-36.1 jar
   (newest found), minSdk 26, targetSdk 34.
@@ -81,6 +84,20 @@ how it fits together.
   hint. (A case-only `mv` on emulated storage is a no-op: go through a
   temporary name.)
 
+- Vita sync (2026-12-21, vita-dothack 8fbd6021): its piney_apples
+  changes (piney-gen's saved locations for all four discs, data folders
+  named for the game, Mutation's title wide), vita-step copied; in
+  android-step the Vita's picker: every `.iso` told apart by its disc
+  (the infection.iso-only rule gone), a "Which game?" screen after the
+  cross saves when more than one (`game.txt` the last), Infection's disc
+  and port data used by a later volume (also for its Infection tables,
+  which the Vita builds in: without, sound panicked), `hd-<game>/` packs.
+  Renamed .hack//IMOQ, art (icon, splash, banner) from the Vita's. On the
+  emulator with infection.iso and "Dot Hack Part 2 - Mutation (USA).iso":
+  picker, Mutation's data and Infection's in 0.7 s, its movie and wide
+  title, sound on, no GL errors; the no-disc screen. Outbreak /
+  Quarantine not tried on Android.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
@@ -89,9 +106,12 @@ how it fits together.
 2. Performance on a mid-range phone; the client-array draws upload the
    vertex range per draw (a per-frame VBO could save that).
 
-## Synced from switch-dothack
+## Synced from switch-dothack / vita-dothack
 
 - 2026-12-21: made from switch-dothack 1209d32 (piney_apples copied as it
   was there; switch-step and vita-step kept in the workspace for syncing).
 - 2026-12-21: piney_apples from switch-dothack 54c1ddc (cross saves),
   everything but android-step rsynced over.
+- 2026-12-21: from vita-dothack 8fbd6021 (`git diff 1f2eb1aa 8fbd6021 --
+  piney_apples ':!piney_apples/crates/vita-step'` applied; vita-step
+  rsynced).

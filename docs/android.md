@@ -113,9 +113,10 @@ from x = 0).
 
 `/storage/emulated/0/Android/data/net.pineyapples.dothack/files/`
 (`externalDataPath`; no storage permission, reachable by `adb push` and
-over USB), else the app's private folder: `infection.iso` (that name in
-any case, nothing else), `piney/`, `card/`, `log.txt` (also logcat, tag `android-step`),
-`watch.txt`, `hd/`, and the flag files: the Switch's (`narrow`, `opening`,
+over USB), else the app's private folder: the disc images (any `.iso`
+names, told apart by what is on them; see "Which game"), `game.txt` (the
+last game picked), `piney/` (`data/<game>-<size>/` a disc), `card/`, `log.txt` (also logcat, tag `android-step`),
+`watch.txt`, `hd/` (`hd-mutation/` and so on for the later games), and the flag files: the Switch's (`narrow`, `opening`,
 `town`, `playtown`, `field`, `story` + `pads.txt`, `shot`, `noreads`,
 `noshadows`, `bench`, `finish`, `gpuskip`, `nohd`, `hdfull`) and `720p`.
 
@@ -124,8 +125,30 @@ Removable volumes (SD cards, USB drives): the glue asks
 field for it), which lists the app's folder on every mounted volume and
 makes each (an app may not make `Android/data/<package>` on a removable
 card itself). Those other than the primary are searched after it for the
-disc (`infection.iso`, any case) and `hd/`; everything else
+disc images and the HD packs; everything else
 stays in the primary folder. Volumes are read once at start.
+
+## Which game
+
+From the Vita (its `main.rs`): every `.iso` in the app's folders (not
+macOS's `._` files) is opened and its volume read off the disc
+(`Iso::volume`); a game's first copy wins, a file named for its game
+(`mutation.iso`) before any other name. One game: it is played. More: a
+screen asks (`choose_game`, the buttons in volume order, the last one
+picked, `game.txt`, chosen first); the test modes take the last one
+unasked. The cross saves' screens come before it, as on the Vita.
+
+A later volume's port data is made with Infection's disc
+(`piney_build::use_disc(Volume::Inf, ...)`; the others found are
+registered too), from the locations piney-gen saved for each disc
+(`piney-gen/saved/`), so it takes under a second on the emulator. It also
+reads some of Infection's tables (sound, the pause texts), which the Vita
+builds in: on Android Infection's port data is made too, first, and its
+disc registered with `piney_data::store::use_disc`. Each game's data folder
+is named for the game, not the file (`piney/data/mutation-df718000`), so
+renaming an image doesn't make it again.
+
+A first start shows "Preparing the game" while the data is made.
 
 ## When the game can't start
 

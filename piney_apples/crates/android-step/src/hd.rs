@@ -39,9 +39,14 @@ use xxhash_rust::xxh3::{Xxh3, xxh3_64};
 
 /// Where the pack goes: a `.zip` or `.rar`.
 pub fn dir() -> PathBuf {
-    // The first of the app's folders that has one (an SD card's too: packs
-    // are gigabytes).
-    crate::folders().into_iter().map(|f| f.join("hd")).find(|d| d.is_dir()).unwrap_or_else(|| crate::data("hd"))
+    // Each game's pack its own: `hd` for Infection's, `hd-mutation` and so
+    // on for the later volumes'. The first of the app's folders that has
+    // it (an SD card's too: packs are gigabytes).
+    let name = match crate::volume() {
+        piney_data::volume::Volume::Inf => "hd".to_owned(),
+        v => format!("hd-{}", v.name().to_ascii_lowercase()),
+    };
+    crate::folders().into_iter().map(|f| f.join(&name)).find(|d| d.is_dir()).unwrap_or_else(|| crate::data(&name))
 }
 
 /// A flag file: replacements at the pack's full size (its packs are four

@@ -393,6 +393,14 @@ pub fn splash_rgb() -> Option<Vec<u8>> {
     SPLASH_RGB.lock().unwrap_or_else(|e| e.into_inner()).clone()
 }
 
+/// The splash again, over the last screen [`show`]n (the cross saves' or
+/// the game picker's), while the port data is made or the game boots.
+pub fn splash_again() {
+    if let Some(rgb) = splash_rgb() {
+        show(&rgb);
+    }
+}
+
 /// The splash and [`show`]'s texture let go of: the game draws from here on.
 pub fn splash_done() {
     SPLASH_RGB.lock().unwrap_or_else(|e| e.into_inner()).take();

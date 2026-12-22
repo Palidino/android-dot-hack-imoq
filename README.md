@@ -1,33 +1,38 @@
-# .hack//Infection for Android
+# .hack//IMOQ for Android
 
-A native Android port of **.hack//Infection** (PS2, 2002), played from your
-own copy of the game with a gamepad or on-screen touch controls, built as an
-**APK** for arm64
-phones, tablets and Android TV boxes.
+A native Android port of the four .hack games (PS2, 2002-2003):
+**.hack//Infection**, **Mutation**, **Outbreak** and **Quarantine**, played
+from your own copies of the games with a gamepad or on-screen touch
+controls, built as an **APK** for arm64 phones, tablets and Android TV
+boxes. Infection is the furthest along; the other three are in early
+testing.
 
 There is no emulation here. The game runs on
 [piney apples](https://github.com/Toyz/piney_apples), a Rust rewrite of the
-.hack games' engine that plays the original disc. This is the Switch port
+.hack games' engine that plays the original discs. This is the Switch port
 (itself the [Vita port](https://github.com/Palidino/dot_hack_imoq)) moved
 to Android: the same engine and drawing code, with OpenGL ES 3, AAudio and
 NativeActivity around it. No game data ships with it: the game is read from
-your disc image at run time.
+your disc images at run time.
 
 ## Status
 
-Early. On the Android emulator (arm64, Android 17): the logos, movies, the
+Early. Infection on the Android emulator (arm64, Android 17) and a Lenovo
+tablet (Android 14, Mali-G77, with a controller): the logos, movies, the
 title, New Game into the opening, and Mac Anu with models, shadows and the
-HUD, with sound, at the game's own frame rate. Not yet tried on a phone or
-with a real controller (the emulator's gamepad key events work).
+HUD, with sound, at the game's own frame rate. Mutation on the emulator:
+its movie and title. Not yet tried on a phone.
 
 - Widescreen in The World, cutscenes, the title and menus, up to 16:9
   (wider phones get black bars at the sides)
 - HD textures from a PCSX2 texture pack (`.rar` / `.zip` in `hd/` in the
-  app's folder, on the device or an SD card)
+  app's folder, on the device or an SD card, for Infection; `hd-mutation/`,
+  `hd-outbreak/` and `hd-quarantine/` for the others)
 - On-screen touch controls, hidden while a gamepad is in use
 
-If the disc image is missing or isn't the game, it says so on screen and
-names the folder it goes in. If something else goes wrong, `log.txt` in
+With more than one game's disc image in the app's folder, it asks which to
+play (the last one picked first). If no disc image is found, or one isn't
+the game, it says so on screen and names the folder they go in. If something else goes wrong, `log.txt` in
 the app's folder (and `adb logcat -s android-step`) says how far it got.
 
 ## What you need
@@ -36,7 +41,12 @@ the app's folder (and `adb logcat -s android-step`) says how far it got.
   gamepad recommended; touch controls work without one)
 - A disc image (`.iso`) of the North American **.hack//Infection**
   (SLUS-20267), dumped from a disc you own (about 2.6 GB)
-- About 2.7 GB free (or the disc on an SD card and ~100 MB on the device)
+- Optionally, the later parts, in early testing: **.hack//Mutation**
+  (SLUS-20562, about 3.7 GB), **.hack//Outbreak** (SLUS-20563, 3.8 GB) and
+  **.hack//Quarantine** (SLUS-20564, 4.5 GB). Each needs Infection's disc
+  image beside it.
+- Room for the images you copy (or the discs on an SD card and ~100 MB on
+  the device)
 
 ## Building
 
@@ -54,38 +64,41 @@ On macOS (Linux should work the same):
    sh port/android/build.sh
    ```
 
-   This writes `port/android/build/dothack-infection.apk`. The first build
+   This writes `port/android/build/dothack-imoq.apk`. The first build
    makes a signing key, `port/android/debug.keystore`; keep it to install
    newer builds over the old one.
 
 ## Installing
 
-1. Install the APK: `adb install -r port/android/build/dothack-infection.apk`
+1. Install the APK: `adb install -r port/android/build/dothack-imoq.apk`
    (or `sh port/android/build.sh install`), or copy it to the device and
    open it.
-2. Start the app once (it makes its folder), then copy your disc image
+   It installs over an earlier `.hack//Infection` build, keeping its saves
+   and data.
+2. Start the app once (it makes its folder), then copy your disc images
    into it:
 
    ```sh
-   adb push infection.iso /sdcard/Android/data/net.pineyapples.dothack/files/infection.iso
+   adb push infection.iso /sdcard/Android/data/net.pineyapples.dothack/files/
    ```
 
    Over USB the folder is `Android/data/net.pineyapples.dothack/files/` on
-   the device's storage. The image must be named `infection.iso` (any
-   case); the game says so if it finds another name there.
+   the device's storage. Any names ending in `.iso` do: each image is told
+   apart by what is on it (`Dot Hack Part 2 - Mutation (USA).iso` works as
+   well as `mutation.iso`).
 
    **On an SD card** (or a USB drive): start the app once with the card in,
    which makes the app's folder on it, then copy the disc to
    `Android/data/net.pineyapples.dothack/files/` on the card (with the
    card in a computer's reader, over USB, or `adb push` to
    `/storage/XXXX-XXXX/Android/data/net.pineyapples.dothack/files/`). The
-   disc anywhere else on the card is not found: Android lets the app read
-   only its own folder there. An HD pack (`hd/`) can go there too. Saves,
+   discs anywhere else on the card are not found: Android lets the app read
+   only its own folder there. An HD pack can go there too. Saves,
    the log and the game's data from the disc stay on the device's storage.
-3. Connect your controller and start **.hack//Infection**.
+3. Connect your controller and start **.hack//IMOQ**.
 
-The first start makes the data it needs from your disc image (in `piney/`
-in the same folder). Saves go in `card/` there. Uninstalling the app
+A game's first start makes the data it needs from its disc image (in
+`piney/` in the same folder; a few seconds). Saves go in `card/` there. Uninstalling the app
 deletes that folder, saves included: copy `card/` out first.
 
 ## Cross saves (optional)

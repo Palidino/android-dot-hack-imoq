@@ -1,25 +1,29 @@
-//! `.hack//Infection` on Android: the game's own `Session` (piney-game,
-//! built without its window) from power-on, the way `ccThMother` runs it:
-//! the title, then on New Game or Load the desktop (event 1 and name entry
-//! first), the board and The World. Each game frame becomes clip-space
-//! triangles with their GS state on the CPU (`piney_desktop::soft::batch`)
-//! and is drawn by the GPU through OpenGL ES 3 ([`gl_draw`], its desktop-GL
-//! calls carried by [`gles`]), at 4:3 across the screen's height.
+//! `.hack//IMOQ` (Infection, Mutation, Outbreak and Quarantine) on
+//! Android: the game's own `Session` (piney-game, built without its
+//! window) from power-on, the way `ccThMother` runs it: the title, then on
+//! New Game or Load the desktop, the board and The World. Each game frame
+//! becomes clip-space triangles with their GS state on the CPU
+//! (`piney_desktop::soft::batch`) and is drawn by the GPU through OpenGL
+//! ES 3 ([`gl_draw`], its desktop-GL calls carried by [`gles`]), at 4:3
+//! across the screen's height.
 //!
 //! This is the Switch runner (`switch-step`, itself the Vita's `vita-step`)
 //! moved to Android: the same batch and GL code, with the device around it
 //! ([`present`], [`sound`], `glue/android_glue.c`) made of NativeActivity,
-//! EGL and AAudio. Played with a physical gamepad (USB or Bluetooth); there
-//! are no touch controls.
+//! EGL and AAudio. Played with a physical gamepad (USB or Bluetooth) or
+//! the on-screen controls ([`touch`]).
 //!
 //! In the app's folder on shared storage
 //! (`/storage/emulated/0/Android/data/net.pineyapples.dothack/files/`, see
-//! [`data`]): `infection.iso`, the whole disc (the one file copied there;
-//! any one `.iso` does; or in the app's folder on an SD card,
-//! [`folders`]); `piney/`, its port data (made from the disc at the first
-//! boot); `card/`, memory card slot 1 (made at start); `log.txt`,
-//! what the runner prints (also in logcat, tag `android-step`); `hd/`, if
-//! there, a PCSX2 HD texture pack ([`hd`]); and the flag files below.
+//! [`data`]): the games' disc images, any names ending in `.iso` (told
+//! apart by what is on them, [`images`]; a later volume's needs
+//! Infection's beside it; or in the app's folder on an SD card,
+//! [`folders`]); `game.txt`, the last game picked; `piney/`, their port
+//! data (made from a disc at its first start); `card/`, memory card slot 1
+//! (made at start); `log.txt`, what the runner prints (also in logcat, tag
+//! `android-step`); `hd/`, if there, a PCSX2 HD texture pack for Infection
+//! (`hd-mutation/` and so on for the others, [`hd`]); and the flag files
+//! below.
 #![cfg(target_os = "android")]
 #![allow(unsafe_code)]
 
@@ -28,6 +32,7 @@ use std::sync::Arc;
 
 use piney_data::archive::Archive;
 use piney_data::iso::Iso;
+use piney_data::volume::Volume;
 use piney_desktop::soft::{self, Assets};
 use piney_game::Session;
 use piney_input::Buttons;
@@ -69,38 +74,115 @@ pub(crate) fn folders() -> Vec<PathBuf> {
     BASE.get().into_iter().chain(REMOVABLE.get().into_iter().flatten()).cloned().collect()
 }
 
-/// The whole disc: [`DISC`] (any case) in one of the app's [`folders`],
-/// the first that has it; in [`BASE`] when none has (the screen then says
-/// where it goes, [`no_disc`]).
-fn find_disc() -> PathBuf {
-    folders().iter().find_map(|f| disc_in(f)).unwrap_or_else(|| data(DISC))
+/// The four volumes, in the picker's order.
+const VOLUMES: [Volume; 4] = [Volume::Inf, Volume::Mut, Volume::Out, Volume::Qua];
+
+/// The last game picked (its name, `Mutation`), the one the test modes
+/// play.
+fn last_game() -> PathBuf {
+    data("game.txt")
 }
 
-/// The disc image's name: matched in any case (`Infection.ISO` too).
-const DISC: &str = "infection.iso";
+/// The game played and its disc image, once [`pick_disc`] has chosen.
+static CHOSEN: std::sync::OnceLock<(Volume, String)> = std::sync::OnceLock::new();
 
-/// [`DISC`] in `folder`, whatever its case.
-fn disc_in(folder: &Path) -> Option<PathBuf> {
-    std::fs::read_dir(folder)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .map(|e| e.path())
-        .find(|p| p.file_name().is_some_and(|n| n.to_string_lossy().eq_ignore_ascii_case(DISC)) && p.is_file())
+/// The `.iso` files in the app's [`folders`] (not macOS's `._` leftovers),
+/// by folder, then name.
+fn iso_files() -> Vec<PathBuf> {
+    let mut all = Vec::new();
+    for f in folders() {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(&f)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|e| e.path())
+            .filter(|p| {
+                let name = p.file_name().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+                name.ends_with(".iso") && !name.starts_with("._") && p.is_file()
+            })
+            .collect();
+        files.sort();
+        all.extend(files);
+    }
+    all
 }
 
-/// Other `.iso` files in the app's folders (any that may be the disc,
-/// misnamed), by name.
-fn other_isos() -> Vec<String> {
-    let mut found: Vec<String> = folders()
-        .iter()
-        .flat_map(|f| std::fs::read_dir(f).into_iter().flatten().flatten())
-        .filter_map(|e| e.file_name().into_string().ok())
-        .filter(|n| n.to_ascii_lowercase().ends_with(".iso"))
-        .collect();
-    found.sort();
-    found.dedup();
-    found
+/// Each game's disc image in the app's folders, told by what is on the
+/// disc (its name can be anything ending in `.iso`): the first of each
+/// game, `infection.iso` and the like before any other name.
+fn images() -> &'static [(Volume, String)] {
+    static FOUND: std::sync::OnceLock<Vec<(Volume, String)>> = std::sync::OnceLock::new();
+    FOUND.get_or_init(|| {
+        let mut files = iso_files();
+        let usual = |p: &PathBuf| {
+            let stem = p.file_stem().map(|n| n.to_string_lossy().to_ascii_lowercase()).unwrap_or_default();
+            !VOLUMES.iter().any(|v| v.name().to_ascii_lowercase() == stem)
+        };
+        files.sort_by_key(|p| usual(p));
+        let mut found: Vec<(Volume, String)> = Vec::new();
+        for f in files {
+            match Iso::open(&f).and_then(|mut i| i.volume()) {
+                Ok(v) if !found.iter().any(|(w, _)| *w == v) => {
+                    println!("android-step: {}: .hack//{}", f.display(), v.name());
+                    found.push((v, f.to_string_lossy().into_owned()));
+                }
+                Ok(_) => println!("android-step: {}: another copy of a game, left out", f.display()),
+                Err(e) => println!("android-step: {}: not a .hack disc image ({e})", f.display()),
+            }
+        }
+        found.sort_by_key(|(v, _)| VOLUMES.iter().position(|w| w == v));
+        found
+    })
+}
+
+/// The game to play, from the disc images found ([`images`]): the only one
+/// there, else the player's choice (the test modes: the last one played).
+fn pick_disc(ask: bool) {
+    let there = images();
+    let last = std::fs::read_to_string(last_game())
+        .ok()
+        .and_then(|t| VOLUMES.into_iter().find(|v| v.name().eq_ignore_ascii_case(t.trim())));
+    let v = match there {
+        [] => return,
+        [(v, _)] => *v,
+        _ if !ask => last.filter(|l| there.iter().any(|(v, _)| v == l)).unwrap_or(there[0].0),
+        _ => choose_game(there, last),
+    };
+    if ask && there.len() > 1 {
+        let _ = std::fs::write(last_game(), v.name());
+    }
+    if let Some((_, path)) = there.iter().find(|(w, _)| *w == v) {
+        let _ = CHOSEN.set((v, path.clone()));
+    }
+}
+
+/// The game picked on a screen of its own, the last one played chosen
+/// first. B or Back asks again.
+fn choose_game(there: &[(Volume, String)], last: Option<Volume>) -> Volume {
+    let msg = match last {
+        Some(l) => format!("{}Which game?\n\nLast played: .hack//{}", ui::BIG_LINE, l.name()),
+        None => format!("{}Which game?", ui::BIG_LINE),
+    };
+    let names: Vec<&str> = there.iter().map(|(v, _)| v.name()).collect();
+    let first = last.and_then(|l| there.iter().position(|(v, _)| *v == l)).unwrap_or(0);
+    let mut ui = ui::Ui::new();
+    loop {
+        match ui.dialog_from(&msg, &names, first, || false) {
+            0 => continue,
+            n => return there[n as usize - 1].0,
+        }
+    }
+}
+
+/// The game played: the one picked, else Infection.
+pub(crate) fn volume() -> Volume {
+    CHOSEN.get().map_or(Volume::Inf, |c| c.0)
+}
+
+/// The disc played: the one picked; with none found, where
+/// `infection.iso` would go.
+fn disc() -> PathBuf {
+    CHOSEN.get().map_or_else(|| data("infection.iso"), |c| PathBuf::from(&c.1))
 }
 
 /// A folder or file as the player finds it: from a file manager or a
@@ -124,27 +206,31 @@ pub(crate) fn see_log() -> String {
     format!("\n\nlog.txt in {} has the details.", shown(&data("")))
 }
 
-/// What the screen says when the disc image `disc` can't be opened
-/// (`err`, the reason): where the image goes (the app's folder, on the
-/// device or an SD card), or that the one found isn't the game.
-fn no_disc(disc: &Path, err: &str) -> String {
-    if disc.exists() {
+/// The app's folders as a list for the screens, a line each.
+fn folders_shown() -> String {
+    folders().iter().map(|f| format!("{}\n", shown(f))).collect()
+}
+
+/// What the screen says when no game's disc image can be opened (`err`,
+/// the reason): where the images go (the app's folder, on the device or an
+/// SD card), and any `.iso` there that isn't one.
+fn no_disc(err: &str) -> String {
+    if let Some((_, path)) = CHOSEN.get() {
         return format!(
-            "The disc image could not be read:\n{}\n{err}\n\nIt has to be a copy of .hack//Infection's disc \
-             (SLUS-20267), as an .iso named {DISC}. Replace it with yours, then start the game again.",
-            shown(disc)
+            "The disc image could not be read:\n{}\n{err}\n\nIt has to be a whole copy of the game's disc. \
+             Replace it with yours, then start the game again.",
+            shown(Path::new(path))
         );
     }
     let mut msg = format!(
-        "No disc image found.\n\nCopy your own .hack//Infection disc (SLUS-20267), as an .iso named {DISC}, into \
-         this app's folder:\n"
+        "No .hack disc image found.\n\nCopy your own .hack//Infection disc image (SLUS-20267, any name ending \
+         in .iso; Mutation, Outbreak and Quarantine beside it too) into this app's folder:\n{}\n(from a \
+         computer over USB, or a file manager that can reach Android/data), then start the game again.",
+        folders_shown()
     );
-    for f in folders() {
-        msg += &format!("{}\n", shown(&f));
-    }
-    msg += "\n(from a computer over USB, or a file manager that can reach Android/data), then start the game again.";
-    if let Some(first) = other_isos().first() {
-        msg += &format!("\n\n{first} is there: rename it to {DISC}.");
+    if let Some(first) = iso_files().first() {
+        let name = first.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        msg += &format!("\n\n{name} is there, but is not one or could not be read.");
     }
     msg
 }
@@ -592,34 +678,83 @@ fn main() {
     watch::start();
     present::init();
     present::splash();
-    let disc: &'static str = Box::leak(find_disc().to_string_lossy().into_owned().into_boxed_str());
-    println!("android-step: the disc: {disc}");
-    // The disc's port data (its event scripts and tables), made from the
-    // disc once, at the first boot, behind the splash: nothing taken from
-    // the game ships with the app.
-    // On a thread of its own: the generator's caches (its programs and
-    // the executable's DWARF, ~70 MB) are the thread's, and go with it.
-    // Which volume the disc is, registered for the generator first and,
-    // once the data is there, for the game's tables (read from the port
-    // data, `PINEY/TABLES`, as the desktop launcher does; the Vita build
-    // compiles them in instead).
-    let volume = match Iso::open(Path::new(disc)).and_then(|mut d| d.volume()) {
-        Ok(v) => v,
-        Err(e) => {
-            eprintln!("android-step: {disc}: {e} (copy your disc image there)");
-            ui::fatal(&no_disc(Path::new(disc), &e.to_string()));
-        }
-    };
+    // Cross saves: the link offer or the sync with the GitHub gist, before
+    // the game reads the card; then each save uploaded as the game makes
+    // it. Not in the test modes, which start without the player's card.
+    let test_mode = story().exists() || bench().exists();
+    if !test_mode {
+        cloud::at_boot();
+        cloud::uploads();
+    }
+    // Which game, when the app's folders hold more than one disc.
+    pick_disc(!test_mode);
+    present::splash_again();
+    let disc: &'static str = Box::leak(disc().to_string_lossy().into_owned().into_boxed_str());
+    if let Err(e) = std::fs::File::open(disc) {
+        eprintln!("android-step: {disc}: {e}");
+        ui::fatal(&no_disc(&e.to_string()));
+    }
+    let volume = volume();
+    println!("android-step: .hack//{} from {disc}", volume.name());
+    // A later volume's port data is made with Infection's disc too
+    // (piney-build's `infection_beside`), and its tables are read from its
+    // own disc.
     piney_build::use_disc(volume, Path::new(disc));
+    if volume != Volume::Inf {
+        let Some((_, infection)) = images().iter().find(|(v, _)| *v == Volume::Inf) else {
+            ui::fatal(&format!(
+                ".hack//{}'s data is made with .hack//Infection's disc image too. Copy it (any name ending in \
+                 .iso) into this app's folder:\n{}\nthen start the game again.",
+                volume.name(),
+                folders_shown()
+            ));
+        };
+        piney_build::use_disc(Volume::Inf, Path::new(infection));
+        // The others found too: a later volume's full search (no saved
+        // locations for this disc) uses the ones before it.
+        for (v, path) in images() {
+            if *v != Volume::Inf && *v != volume {
+                piney_build::use_disc(*v, Path::new(path));
+            }
+        }
+    }
+    // The disc's port data (its event scripts and tables), made from the
+    // disc once, at the first boot: nothing taken from the game ships with
+    // the app. On a thread of its own: the generator's caches (its programs
+    // and the executable's DWARF, ~70 MB) are the thread's, and go with it.
+    // A later volume also reads some of Infection's tables (its sound's,
+    // its pause texts; the Vita builds them in): Infection's port data is
+    // made too, first.
+    let infection: Option<&'static str> = match volume {
+        Volume::Inf => None,
+        _ => images().iter().find(|(v, _)| *v == Volume::Inf).map(|(_, p)| p.as_str()),
+    };
     let t = std::time::Instant::now();
-    // The activity's events handled meanwhile (the first start takes
-    // minutes): the app may be left and come back.
+    let unmade = |d: &str| piney_data::home::image_data(Path::new(d)).is_some_and(|d| !d.join("EVENTS.EVS").is_file());
+    let missing = unmade(disc) || infection.is_some_and(unmade);
     let made = std::thread::Builder::new()
         .name("port-data".into())
         .stack_size(4 << 20)
-        .spawn(move || piney_build::image_data(Path::new(disc)))
+        .spawn(move || {
+            let first = match infection {
+                Some(inf) => piney_build::image_data(Path::new(inf))?,
+                None => false,
+            };
+            Ok(piney_build::image_data(Path::new(disc))? || first)
+        })
         .map_err(|e| e.to_string())
         .and_then(|h| {
+            // The activity's events handled meanwhile: the app may be left
+            // and come back. A first start says what it is doing.
+            if missing {
+                let msg = format!(
+                    "{}.hack//{}\n\nPreparing the game from its disc. This is done once, at its first start, \
+                     and takes a minute or so",
+                    ui::BIG_LINE,
+                    volume.name()
+                );
+                ui::Ui::new().dialog(&msg, &[], || h.is_finished());
+            }
             while !h.is_finished() {
                 present::idle();
                 std::thread::sleep(std::time::Duration::from_millis(16));
@@ -633,19 +768,16 @@ fn main() {
             eprintln!("android-step: port data: {e}");
             ui::fatal(&format!(
                 "The game's data could not be made from the disc image:\n{e}\n\nCheck that {} is a whole, \
-                 unmodified copy of .hack//Infection (SLUS-20267), and that the device has room.{}",
+                 unmodified copy of .hack//{}, and that the device has room.{}",
                 shown(Path::new(disc)),
+                volume.name(),
                 see_log()
             ));
         }
     }
     piney_data::store::use_disc(volume, PathBuf::from(disc));
-    // Cross saves: the link offer or the sync with the GitHub gist, before
-    // the game reads the card; then each save uploaded as the game makes
-    // it. Not in the test modes, which start without the player's card.
-    if !story().exists() && !bench().exists() {
-        cloud::at_boot();
-        cloud::uploads();
+    if let Some(inf) = infection {
+        piney_data::store::use_disc(Volume::Inf, PathBuf::from(inf));
     }
     present::splash_done();
     // The game on a thread of its own: it steps the next frame while this
