@@ -113,6 +113,11 @@ showed black on the emulator; that was the wide picture placed from x = 0
 rather than centred, since fixed. Not yet seen wider than 2.1:1, nor the
 desktop's and top page's backdrops.)
 
+The window covers a camera cutout too (`res/values-v28`, `-v30`: the
+theme's `windowLayoutInDisplayCutoutMode`, `shortEdges` / `always`), so
+the wide picture reaches a punch hole's side of the screen (on the
+emulator the window went from 2833 to 2992 across).
+
 ## Folders
 
 `/storage/emulated/0/Android/data/net.pineyapples.dothack/files/`

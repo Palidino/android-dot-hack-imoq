@@ -129,6 +129,8 @@ stick beside them towards the middle, L1 / L2 and R1 / R2 in the top
 corners, Select and Start at the top. The sticks float: put a thumb down
 anywhere on a half of the screen that isn't a button and that side's stick
 centres there, following the thumb until it lifts. A finger between two
-face buttons presses both. The controls hide as
+face buttons presses both; a thumb in the gap among them presses nothing
+and doesn't take the right stick. Untouched controls are faint (the sticks
+fainter still). The controls hide as
 soon as a gamepad is used and come back at the next touch. To never show
 them, put an empty file named `notouch` in the app's folder.

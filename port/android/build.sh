@@ -65,6 +65,8 @@ ffmpeg -v error -y -i "$here/art/pic0.webp" -vf scale=1280:720:flags=lanczos -f 
 # 128 x 128, in the files' order: art/touch/README.md, src/touch.rs).
 ffmpeg -v error -y -pattern_type glob -i "$here/art/touch/*.png" -vf "format=rgba,tile=10x2" -frames:v 1 \
     -f rawvideo -pix_fmt rgba "$out/assets/touch.rgba"
+# The theme (res/: the window over a camera cutout too).
+cp -R "$here/res/." "$out/res/"
 ffmpeg -v error -y -i "$here/art/icon0.png" -vf scale=192:192:flags=lanczos "$out/res/mipmap-xxxhdpi/ic_launcher.png"
 ffmpeg -v error -y -i "$here/art/pic0.webp" -vf "scale=320:180:force_original_aspect_ratio=increase:flags=lanczos,crop=320:180" "$out/res/drawable-xhdpi/banner.png"
 

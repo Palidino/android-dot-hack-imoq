@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 9+: the window also covers a camera cutout on the screen's
+     short edges (a phone's punch hole, at a side in landscape). -->
+<resources>
+    <style name="Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+    </style>
+</resources>

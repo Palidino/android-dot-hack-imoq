@@ -103,6 +103,15 @@ how it fits together.
   On the emulator (2.1:1): Mac Anu and its menus, a field, the opening,
   the title. Not seen: wider than 2.1:1, the desktop / top page.
 
+- Phone (2026-12-21): the user's Galaxy S25 (SM-S938U1, Android 17,
+  2340 x 1080, Adreno), Wi-Fi adb (pairing port and connect port differ;
+  `adb mdns services` finds the latter). Given the APK, infection.iso and
+  hd_textures.rar. Then (the user's asks): the window over the camera
+  cutout (theme in `port/android/res/`), the face cluster's gap no longer
+  taking the right stick, controls fainter (0.3, idle sticks 0.15, held
+  0.7). Checked on the emulator (window 2833 -> 2992; a finger in the
+  gap took no stick); not yet on the phone.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by

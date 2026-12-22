@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's theme: black, no title, full screen. -->
+<resources>
+    <style name="Game" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen" />
+</resources>

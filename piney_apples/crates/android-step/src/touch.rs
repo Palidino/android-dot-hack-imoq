@@ -18,7 +18,11 @@
 //! - The d-pad takes any finger over it, by its angle (eight ways), so a
 //!   finger can roll between directions.
 //! - A face button takes any finger within 0.75 `s` of its middle: between
-//!   two neighbours, both (as on a real pad, with a thumb).
+//!   two neighbours, both (as on a real pad, with a thumb). The cluster's
+//!   whole disc (1.8 `s` from its middle) is the buttons': a finger in
+//!   the gap between them presses nothing and doesn't take the stick.
+//! - Untouched controls are faint (the sticks fainter still), a held one
+//!   clearer.
 //!
 //! The art is Kenney's Input Prompts (CC0), `port/android/art/touch/`, in
 //! one atlas (`assets/touch.rgba`, 10 x 2 tiles of 128 x 128, made by
@@ -72,9 +76,11 @@ const T_SELECT: u32 = 16;
 /// A ring for a stick's base, drawn here at load (no file).
 const T_RING: u32 = 17;
 
-/// How opaque the controls are, and a held one.
-const ALPHA: f32 = 0.45;
-const ALPHA_HELD: f32 = 0.85;
+/// How opaque the controls are, a held one, and a stick no finger has
+/// (it shows where a thumb would find it, and little more).
+const ALPHA: f32 = 0.3;
+const ALPHA_HELD: f32 = 0.7;
+const ALPHA_STICK_IDLE: f32 = 0.15;
 
 /// A place in the layout: x from the screen's left (or right, when
 /// `right`), y from the top (or bottom, when `bottom`), in `s`.
@@ -119,6 +125,9 @@ const MIDDLE: [bool; 6] = [false, false, false, false, true, true];
 const STICK_BASE: f32 = 1.15;
 const STICK_FULL: f32 = 0.9;
 const DPAD_SIZE: f32 = 2.4;
+/// The face cluster's reach from its middle (in `s`): a button's distance
+/// from it and a little more than its own reach.
+const FACE_REACH: f32 = 0.95 + 0.85;
 
 /// What the controls hold now.
 #[derive(Default)]
@@ -193,6 +202,12 @@ fn buttons_at(x: f32, y: f32, aspect: f32, s: f32) -> Option<(u32, [bool; 4])> {
         }
     }
     let (fx, fy) = place(FACE, false, aspect, s);
+    // The cluster's whole disc is the buttons': a thumb in the gap between
+    // them (or just off one) presses nothing, but doesn't take the right
+    // stick either.
+    if ((x - fx).powi(2) + (y - fy).powi(2)).sqrt() < FACE_REACH * s {
+        on = true;
+    }
     for (ox, oy, _, b) in FACE_BUTTONS {
         let (bx, by) = (fx + ox * s, fy + oy * s);
         if ((x - bx).powi(2) + (y - by).powi(2)).sqrt() < 0.75 * s {
@@ -479,8 +494,9 @@ pub fn draw(screen: (i32, i32)) {
     let held = |b: Buttons| if st.buttons & b.0 != 0 { ALPHA_HELD } else { ALPHA };
     for (i, (centre, tile)) in [(L_STICK, T_STICK_L), (R_STICK, T_STICK_R)].into_iter().enumerate() {
         let (cx, cy) = st.sticks[i].map_or_else(|| place(centre, false, aspect, s), |h| h.centre);
-        quads.push(((cx, cy), STICK_BASE * 2.0 * s, T_RING, ALPHA));
-        let (ox, oy, a) = st.sticks[i].map_or((0.0, 0.0, ALPHA), |h| (h.offset.0, h.offset.1, ALPHA_HELD));
+        let ring = if st.sticks[i].is_some() { ALPHA } else { ALPHA_STICK_IDLE };
+        quads.push(((cx, cy), STICK_BASE * 2.0 * s, T_RING, ring));
+        let (ox, oy, a) = st.sticks[i].map_or((0.0, 0.0, ALPHA_STICK_IDLE), |h| (h.offset.0, h.offset.1, ALPHA_HELD));
         quads.push(((cx + ox * STICK_FULL * s, cy + oy * STICK_FULL * s), 1.2 * s, tile, a));
     }
     let dpad = place(DPAD, false, aspect, s);
