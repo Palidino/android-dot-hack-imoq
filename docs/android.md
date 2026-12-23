@@ -233,4 +233,10 @@ From the Vita (piney-fieldui's `quick.rs`, piney-game's party call and
 lock-on, piney-rules' `fortune_wire`): the runner only sets
 `piney_game::LOCK_ON` (off with `nolockon`) and the rules at boot
 (`main::port_rules`, Fortune Wire at hand on); the rest is the shared
-game's. Shortcuts are kept in `card/dpad-shortcuts-<game>.txt`.
+game's. Shortcuts, switches and learned skills are kept in the volume's
+save folder as `piney-settings.txt` (`card/piney-settings-<game>.txt`
+until the first save, then moved in); cross saves carry the file with
+the save but leave it out of the hash (piney-cloud `bundle::RIDING`).
+The D-pad items at the bottom right, SELECT + face button assigning, and
+learned skills (START in OPTION; START in Skills for best first) are all
+shared code: nothing in android-step.

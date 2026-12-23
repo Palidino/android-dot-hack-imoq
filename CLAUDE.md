@@ -130,6 +130,13 @@ how it fits together.
   0x0200 / 0x0400, L1 held turns the camera with nothing set. Not tried:
   the shortcuts / orders / sprint themselves on Android.
 
+- Learned skills and more from the Vita (2026-12-23, vita-dothack
+  89611366..05ce1a9a, shared code only, vita-step unchanged): SELECT +
+  face button assigns D-pad items, the set items at the bottom right,
+  shortcuts in each game's save folder (`piney-settings.txt`, carried by
+  cross saves outside the hash), learned skills (START in OPTION; START
+  in Skills: best first). Built; not run on Android (the Vita tested it).
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
@@ -153,3 +160,7 @@ how it fits together.
 - 2026-12-23: vita-dothack's uncommitted tree over 8fbd6021 (`git diff --
   piney_apples ':!piney_apples/crates/vita-step'` applied; vita-step
   rsynced): cross-save conflicts, relink, warnings.
+- 2026-12-23: vita-dothack 89611366..05ce1a9a (`git diff 89611366
+  05ce1a9a -- piney_apples ':!piney_apples/crates/vita-step'` applied;
+  vita-step had no changes; the Vita's uncommitted work left out):
+  learned skills, D-pad items shown, shortcuts in the save folder.
