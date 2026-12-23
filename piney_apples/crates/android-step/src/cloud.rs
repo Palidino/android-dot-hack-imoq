@@ -14,11 +14,15 @@
 //!   starts: the cross-save menu (link, unlink, play without syncing).
 //!
 //! While the game runs, each save is uploaded a few seconds after the
-//! game's last card write ([`uploads`]), on a thread of its own.
+//! game's last card write ([`uploads`]), on a thread of its own; after a
+//! failed upload it is tried again every minute. A refused token (expired
+//! or revoked) or a failed upload pauses the game under a screen once
+//! ([`take_warning`], [`warn_in_game`]), which for the token offers to
+//! relink: the same account keeps its gist and the sync state.
 //! The link and the sync's state are in the app's `cloud/` ([`folder`]).
 
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, Mutex, mpsc};
 use std::time::{Duration, Instant};
 
 use piney_cloud::github::{self, Poll};
@@ -138,7 +142,7 @@ fn offer(ui: &mut Ui, c: &Cloud) {
     match choose(ui, &msg, ["Link GitHub", "Not now", "Don't ask again"]) {
         1 => {
             c.set_prompt_off(false);
-            if link_account(ui) {
+            if link_account(ui, false) {
                 sync(ui, c);
             }
         }
@@ -167,8 +171,9 @@ fn menu(ui: &mut Ui, c: &Cloud, login: &str) {
 }
 
 /// The device flow: a code to type at github.com/login/device. True when
-/// linked.
-fn link_account(ui: &mut Ui) -> bool {
+/// linked. `relink`: GitHub stopped taking this device's token; the same
+/// account keeps its gist and the sync state ([`Cloud::relink`]).
+fn link_account(ui: &mut Ui, relink: bool) -> bool {
     let code = match working(ui, "Asking GitHub for a code", || github::device_code(github::CLIENT_ID)) {
         Ok(code) => code,
         Err(e) => {
@@ -251,7 +256,11 @@ fn link_account(ui: &mut Ui) -> bool {
         // Cancelled.
         None => return false,
     };
-    match working(ui, "Linking", move || cloud().finish_link(&Api::new(token.clone()), &token)) {
+    let linked = working(ui, "Linking", move || {
+        let api = Api::new(token.clone());
+        if relink { cloud().relink(&api, &token) } else { cloud().finish_link(&api, &token) }
+    });
+    match linked {
         Ok(l) => {
             println!("android-step: cloud: linked to {}", l.login);
             note(ui, &format!("Linked to {}.", l.login), 3);
@@ -272,36 +281,41 @@ fn sync(ui: &mut Ui, c: &Cloud) {
     let check = match check {
         Ok(check) => check,
         Err(Error::Unauthorized) => {
-            let msg = "GitHub no longer accepts this device's link (its access may have been taken away).\n\nLink \
-                       again?";
+            let msg = "GitHub no longer accepts this device's sign-in (it expired or was revoked), so saves made \
+                       here stay on this device.\n\nRelink now? Your saves on GitHub are found again; nothing is lost.";
             if yes(ui, msg) {
-                c.unlink();
-                if link_account(ui) {
+                if link_account(ui, true) {
                     sync(ui, c);
                 }
+            } else {
+                note(ui, "Cross saves are paused until you relink.\n(Hold Select, or touch the screen, as the game starts.)", 4);
             }
             return;
         }
         Err(e) => {
             println!("android-step: cloud: check: {e}");
-            note(ui, &format!("Cross saves: {e}.\n\nThe saves on this device are used as they are."), 5);
+            let why = if matches!(e, Error::Offline(_)) { "Is this device online?".to_owned() } else { short(&e.to_string()) };
+            note(ui, &format!("Cross saves: could not reach GitHub. {why}\n\nPlaying with this device's saves; they \
+                               upload once it is back online."), 5);
             return;
         }
     };
     // Conflicts first, on this thread (each a screen).
     let mut answers = Vec::new();
     for v in check.conflicts() {
-        let theirs = v.remote.as_ref().map_or(String::new(), |r| format!("\n\nGitHub's copy: {}.", r.describe()));
-        let msg = format!(
-            "Your {} saves changed both on this device and on GitHub since they last synced.{theirs}\n\nKeep \
-             which? The other is kept too: GitHub's in the gist's history, this device's in a backup.",
-            piney_cloud::title(&v.dir)
-        );
+        let msg = piney_cloud::conflict_text(v, &crate::card(), "this device", tz_offset());
+        println!("android-step: cloud: conflict: {}", msg.replace('\n', " | "));
         let a = match choose(ui, &msg, ["Use GitHub's", "Keep this device's", "Decide later"]) {
             1 => Choice::TakeGist,
             2 => Choice::KeepHere,
             _ => Choice::Skip,
         };
+        let kept = match a {
+            Choice::TakeGist => "Using GitHub's. This device's old saves are backed up in the app's\ncloud/backups folder.",
+            Choice::KeepHere => "Keeping this device's. GitHub's copy stays in the gist's history.",
+            Choice::Skip => "Nothing changed. You'll be asked again next start.",
+        };
+        note(ui, &format!("{}: {kept}", piney_cloud::title(&v.dir)), 4);
         answers.push((v.dir.clone(), a));
     }
     if check.volumes.iter().all(|v| v.step == Step::Same) {
@@ -328,13 +342,143 @@ fn sync(ui: &mut Ui, c: &Cloud) {
     }
 }
 
+
+/// A problem the game is paused to show ([`warn_in_game`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Warn {
+    /// GitHub turned the token down: relink.
+    Relink,
+    /// The upload failed (no connection, or GitHub's answer).
+    Failed(String),
+}
+
+/// The warning waiting for the drawing thread ([`take_warning`]).
+static WARNING: Mutex<Option<Warn>> = Mutex::new(None);
+
+/// The player said not to be warned again until the next start.
+static QUIET: AtomicBool = AtomicBool::new(false);
+
+/// A failed upload was warned about: not again until one goes through.
+static FAILED_TOLD: AtomicBool = AtomicBool::new(false);
+
+/// When there (its text `relink` or `offline`), that warning 20 s into the
+/// game ([`uploads`]): a test of the screens.
+fn test_warning() -> std::path::PathBuf {
+    crate::data("cloudwarn")
+}
+
+/// Seconds between tries after a failed upload (back online, it goes up by
+/// itself).
+const RETRY: Duration = Duration::from_secs(60);
+
+fn warn(w: Warn) {
+    if !QUIET.load(Ordering::Relaxed) {
+        *WARNING.lock().unwrap_or_else(|e| e.into_inner()) = Some(w);
+    }
+}
+
+/// A warning to show, if any (the drawing thread pauses the game for it).
+pub fn take_warning() -> Option<Warn> {
+    WARNING.lock().unwrap_or_else(|e| e.into_inner()).take()
+}
+
+/// `e` cut short for a screen.
+fn short(e: &str) -> String {
+    if e.len() <= 70 {
+        return e.to_owned();
+    }
+    let mut end = 67;
+    while !e.is_char_boundary(end) {
+        end -= 1;
+    }
+    format!("{}...", &e[..end])
+}
+
+/// The device's time zone now, in seconds from UTC (bionic's `tm_gmtoff`).
+fn tz_offset() -> Option<i64> {
+    #[repr(C)]
+    struct Tm {
+        ints: [i32; 9],
+        gmtoff: std::ffi::c_long,
+        zone: *const std::ffi::c_char,
+    }
+    unsafe extern "C" {
+        fn time(t: *mut i64) -> i64;
+        fn localtime_r(t: *const i64, out: *mut Tm) -> *mut Tm;
+    }
+    // SAFETY: `tm` is bionic's struct tm; localtime_r fills it.
+    unsafe {
+        let now = time(std::ptr::null_mut());
+        let mut tm: Tm = std::mem::zeroed();
+        (!localtime_r(&now, &mut tm).is_null()).then_some(tm.gmtoff as i64)
+    }
+}
+
+/// While the game is paused (the drawing thread holds its frames, the
+/// sound silent, the game's last picture `under` the screen, as
+/// [`present::screen_picture`] gives it): what went wrong, and for a
+/// refused token, relinking.
+pub fn warn_in_game(w: Warn, under: Vec<u8>) {
+    let mut ui = Ui::over(under);
+    let ui = &mut ui;
+    match w {
+        Warn::Relink => {
+            let msg = "Cross saves: GitHub no longer accepts this device's sign-in (it expired or was revoked), so \
+                       your last save is only on this device.\n\nThe game is paused. Relink now?";
+            match choose(ui, msg, ["Relink now", "Later", "Not this session"]) {
+                1 => {
+                    if link_account(ui, true) {
+                        let report = working(ui, "Uploading your saves", || match cloud().link() {
+                            Some(l) => cloud().push(&Api::new(l.token)),
+                            None => Err(Error::Other("not linked".into())),
+                        });
+                        match report {
+                            Ok(r) => {
+                                println!("android-step: cloud: relinked; {}", r.said());
+                                note(ui, "Relinked. Your saves are up to date on GitHub.", 3);
+                            }
+                            Err(e) => tell(
+                                ui,
+                                &format!(
+                                    "Relinked, but the upload failed: {}.\n\nIt is tried again after your next save.",
+                                    short(&e.to_string())
+                                ),
+                            ),
+                        }
+                    }
+                }
+                3 => QUIET.store(true, Ordering::Relaxed),
+                _ => {}
+            }
+        }
+        Warn::Failed(why) => {
+            let msg = format!(
+                "Cross saves: your last save could not reach GitHub ({why}).\n\nIt is kept on this device and \
+                 uploads by itself once it gets through. The game is paused."
+            );
+            if ui.dialog(&msg, &["OK", "Not this session"], || false) == 2 {
+                QUIET.store(true, Ordering::Relaxed);
+            }
+        }
+    }
+}
+
 /// While the game runs: uploads each save [`SETTLE`] after the game's last
-/// card write, when linked. Downloads and conflicts wait for the next boot.
+/// card write, when linked; after a failed upload, tries again every
+/// [`RETRY`]. A refused token or a failure is shown in the game once
+/// ([`take_warning`]). Downloads and conflicts wait for the next boot.
 pub fn uploads() {
+    if let Ok(kind) = std::fs::read_to_string(test_warning()) {
+        let _ = std::thread::Builder::new().name("cloud-test".into()).spawn(move || {
+            std::thread::sleep(Duration::from_secs(20));
+            warn(if kind.trim() == "relink" { Warn::Relink } else { Warn::Failed("no connection?".into()) });
+        });
+    }
     let _ = std::thread::Builder::new().name("cloud-uploads".into()).stack_size(STACK).spawn(|| {
         let writes = || piney_desktop::card::WRITES.load(Ordering::Relaxed);
         let mut seen = writes();
         let mut since: Option<Instant> = None;
+        let mut retry: Option<Instant> = None;
         loop {
             std::thread::sleep(Duration::from_millis(500));
             let now = writes();
@@ -343,16 +487,42 @@ pub fn uploads() {
                 since = Some(Instant::now());
                 continue;
             }
-            if since.is_some_and(|t| t.elapsed() >= SETTLE) {
+            let saved = since.is_some_and(|t| t.elapsed() >= SETTLE);
+            let again = retry.is_some_and(|t| t.elapsed() >= RETRY);
+            if !saved && !again {
+                continue;
+            }
+            if saved {
                 since = None;
-                let c = cloud();
-                let Some(l) = c.link() else { continue };
-                let t = Instant::now();
-                match c.push(&Api::new(l.token)) {
-                    Ok(r) if r.uploaded.is_empty() => println!("android-step: cloud: saved; nothing to upload"),
-                    Ok(r) => println!("android-step: cloud: {} ({:.1} s)", r.said(), t.elapsed().as_secs_f64()),
-                    // Tried again after the next save, or at the next boot.
-                    Err(e) => println!("android-step: cloud: upload: {e}"),
+            }
+            retry = None;
+            let c = cloud();
+            let Some(l) = c.link() else { continue };
+            let t = Instant::now();
+            match c.push(&Api::new(l.token)) {
+                Ok(r) => {
+                    FAILED_TOLD.store(false, Ordering::Relaxed);
+                    if r.uploaded.is_empty() {
+                        println!("android-step: cloud: saved; nothing to upload");
+                    } else {
+                        println!("android-step: cloud: {} ({:.1} s)", r.said(), t.elapsed().as_secs_f64());
+                    }
+                }
+                // Not tried again until relinked.
+                Err(Error::Unauthorized) => {
+                    println!("android-step: cloud: upload: GitHub refused the token");
+                    if saved {
+                        warn(Warn::Relink);
+                    }
+                }
+                Err(e) => {
+                    println!("android-step: cloud: upload: {e}");
+                    retry = Some(Instant::now());
+                    if !FAILED_TOLD.swap(true, Ordering::Relaxed) {
+                        let why =
+                            if matches!(e, Error::Offline(_)) { "no connection?".to_owned() } else { short(&e.to_string()) };
+                        warn(Warn::Failed(why));
+                    }
                 }
             }
         }

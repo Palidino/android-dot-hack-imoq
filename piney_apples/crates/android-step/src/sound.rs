@@ -65,6 +65,15 @@ pub struct Sound {
     samples: Arc<AtomicU64>,
 }
 
+/// Set while the game is paused under a screen (a cross-save warning): the
+/// stream paused, the mixer where it was.
+static HELD: AtomicBool = AtomicBool::new(false);
+
+/// The game paused under a screen, or going on ([`crate::cloud`]).
+pub fn hold(held: bool) {
+    HELD.store(held, Ordering::Relaxed);
+}
+
 /// The app has gone away or come back ([`crate::present`]).
 pub fn set_paused(paused: bool) {
     PAUSED.store(paused, Ordering::Relaxed);
@@ -174,7 +183,7 @@ impl Sound {
                 let mut buf = [0i16; 2 * GRAIN];
                 let mut paused = false;
                 loop {
-                    if PAUSED.load(Ordering::Relaxed) {
+                    if PAUSED.load(Ordering::Relaxed) || HELD.load(Ordering::Relaxed) {
                         if !paused {
                             // SAFETY: the stream this thread holds.
                             unsafe { AAudioStream_requestPause(stream.0) };

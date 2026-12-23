@@ -1,4 +1,5 @@
 //! Message screens before the game starts (the cross saves', [`crate::cloud`]),
+//! or over the paused game (a cross-save warning),
 //! the Switch's (switch-step's ui.rs): a NativeActivity has no views of
 //! its own, so these are drawn here. A panel of text in the system's font
 //! (`/system/fonts`, rasterized by fontdue) and a row of buttons over the
@@ -76,6 +77,19 @@ impl Ui {
             None => BACKDROP.repeat(W * H),
         };
         Ui { font, glyphs: HashMap::new(), base, rects: Vec::new() }
+    }
+
+    /// The screens drawn over `picture` (RGB, [`PICTURE_W`] x
+    /// [`PICTURE_H`]: the game's, paused), darkened.
+    pub fn over(mut picture: Vec<u8>) -> Ui {
+        let mut ui = Ui::new();
+        if picture.len() == W * H * 3 {
+            for v in &mut picture {
+                *v = (u16::from(*v) * 4 / 10) as u8;
+            }
+            ui.base = picture;
+        }
+        ui
     }
 
     fn glyph(&mut self, c: char, px: f32) -> &(Metrics, Vec<u8>) {

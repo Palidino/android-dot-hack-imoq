@@ -184,6 +184,19 @@ left out). The glue's `glue_open_url` (an `ACTION_VIEW` intent) and
 ring / webpki-roots build for Android as they are; the manifest has
 `INTERNET`. Its folder: `cloud/` in the app's folder.
 
+From the Vita (2026-12-23): a conflict's screen is
+`piney_cloud::conflict_text` (each copy's furthest slot from the game's
+index, the time each was saved in the device's zone, `tm_gmtoff`); a
+refused token relinks (`Cloud::relink`, the same account's gist and sync
+state kept). While the game runs, a failed upload is tried every minute,
+and a failure (once until one goes through) or a refused token pauses the
+game: the draw thread reads the frame just drawn (`Renderer::read`, then
+`present::screen_picture`, its middle 16:9), swaps it, and shows the
+screen over it darkened (`Ui::over`), the sound held (`sound::hold`);
+"Not this session" stops the warnings. A file `cloudwarn` in the app's
+folder (`offline` or `relink`) shows one 20 s in, to test (adb's files
+need `chmod 666` for the app to read them).
+
 ## HD textures
 
 As on the Switch (`hd.rs`, a PCSX2 pack's `.zip` / `.rar` in `hd/`, the

@@ -983,8 +983,30 @@ fn main() {
         }
         let t5 = std::time::Instant::now();
         watch::stage(watch::Who::Draw, 8);
+        // A cross-save problem (a refused token, a failed upload): the
+        // frame just drawn kept, to show the paused game under its screen.
+        let warning = cloud::take_warning();
+        let under = warning.as_ref().map(|_| {
+            let (sw, sh) = present::screen();
+            let px = gpu.read(gl_draw::Viewport { x: 0, y: 0, w: sw, h: sh, wide: None });
+            present::screen_picture(&px, sw, sh)
+        });
         present::swap(frame_rate);
         watch::tick(watch::Who::Draw);
+        // The game paused under it: its thread waits on the next frame, the
+        // sound silent.
+        if let (Some(w), Some(under)) = (warning, under) {
+            println!("android-step: cloud: pausing the game for {w:?}");
+            sound::hold(true);
+            cloud::warn_in_game(w, under);
+            // The button or finger that closed the screen let go of first,
+            // or the game would take it (a line skipped, an attack).
+            while present::poll_with(false).buttons.bits() != 0 || !touch::fingers().is_empty() {
+                present::show_again();
+            }
+            present::splash_done();
+            sound::hold(false);
+        }
         let (finish_s, swap_s) = ((t5 - t4).as_secs_f64(), t5.elapsed().as_secs_f64());
         frame_no += 1;
         // The work made ahead counts with the GL time.

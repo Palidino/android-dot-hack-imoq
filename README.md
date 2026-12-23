@@ -111,8 +111,12 @@ then **Open GitHub**, which opens `github.com/login/device` in the browser
 with the code copied, ready to paste (or type the code shown on a phone or
 PC). From then on each start syncs before the game begins, and each save is
 uploaded a few seconds after it's made. When both sides changed since the
-last sync, you choose which to keep (the other stays in a backup or the
-gist's history). Hold **Select** (or Back), or touch the screen, as the
+last sync, you choose which to keep, shown each copy's furthest save (name,
+level, play time) and which has played longer; the other stays in a backup
+or the gist's history. If a save can't be uploaded (offline), the game
+pauses once to say so and keeps trying every minute; if GitHub stops
+taking the link (expired or revoked), it pauses to offer **Relink now**,
+which finds your gist again without asking about anything else. Hold **Select** (or Back), or touch the screen, as the
 game starts to get the menu back (sync, unlink, play without syncing). The
 link only has GitHub's `gist` scope. Details: `docs/cross-saves.md`.
 

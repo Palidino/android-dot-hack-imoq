@@ -8,7 +8,7 @@ Android runner is its crate `crates/android-step` (made from
 `crates/switch-step`). README.md is the public overview; docs/android.md
 how it fits together.
 
-## State (2026-12-21)
+## State (2026-12-23)
 
 - `sh port/android/build.sh [install]` ->
   `port/android/build/dothack-imoq.apk` (~25 MB; piney-gen's saved disc
@@ -112,6 +112,13 @@ how it fits together.
   0.7). Checked on the emulator (window 2833 -> 2992; a finger in the
   gap took no stick); not yet on the phone.
 
+- Cloud from the Vita (2026-12-23, its uncommitted work over 8fbd6021):
+  piney-cloud (conflict text with slots / play time, `relink`), vita-step
+  copied; android-step's `cloud.rs` with the new wording, relink, retries,
+  and the game paused under a warning (`cloudwarn` file to test). On the
+  emulator: both warnings over the paused game, the game going on after.
+  Not seen: a real conflict, a real relink.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
@@ -129,3 +136,6 @@ how it fits together.
 - 2026-12-21: from vita-dothack 8fbd6021 (`git diff 1f2eb1aa 8fbd6021 --
   piney_apples ':!piney_apples/crates/vita-step'` applied; vita-step
   rsynced).
+- 2026-12-23: vita-dothack's uncommitted tree over 8fbd6021 (`git diff --
+  piney_apples ':!piney_apples/crates/vita-step'` applied; vita-step
+  rsynced): cross-save conflicts, relink, warnings.

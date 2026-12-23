@@ -401,6 +401,30 @@ pub fn splash_again() {
     }
 }
 
+/// The screen as drawn so far (RGBA rows bottom up, the window's size, as
+/// `Renderer::read` gives them) as a [`show`] picture: its middle at
+/// 16:9, scaled to [`PICTURE_W`] x [`PICTURE_H`] RGB, top row first.
+pub fn screen_picture(px: &[u8], sw: i32, sh: i32) -> Vec<u8> {
+    let (sw, sh) = (sw.max(1) as usize, sh.max(1) as usize);
+    let (pw, ph) = (PICTURE_W as usize, PICTURE_H as usize);
+    // The widest 16:9 part of the screen.
+    let (cw, ch) = if sw * ph >= sh * pw { (sh * pw / ph, sh) } else { (sw, sw * ph / pw) };
+    let (x0, y0) = ((sw - cw) / 2, (sh - ch) / 2);
+    let mut out = vec![0u8; pw * ph * 3];
+    if px.len() < sw * sh * 4 {
+        return out;
+    }
+    for y in 0..ph {
+        // Rows bottom up in `px`.
+        let sy = sh - 1 - (y0 + y * ch / ph);
+        for x in 0..pw {
+            let i = (sy * sw + x0 + x * cw / pw) * 4;
+            out[(y * pw + x) * 3..][..3].copy_from_slice(&px[i..i + 3]);
+        }
+    }
+    out
+}
+
 /// The splash and [`show`]'s texture let go of: the game draws from here on.
 pub fn splash_done() {
     SPLASH_RGB.lock().unwrap_or_else(|e| e.into_inner()).take();
