@@ -18,4 +18,5 @@ two in step when adding one.
 | 09-10 | `playstation_stick_top_l` / `r` |
 | 11-14 | `playstation_trigger_l1_alternative` / `l2` / `r1` / `r2` |
 | 15-16 | `playstation3_button_start` / `select` |
-| 17 | (none: the sticks' base ring, drawn by `touch.rs` at load) |
+| 17-18 | `playstation_button_l3` / `r3` |
+| 19 | (none: the sticks' base ring, drawn by `touch.rs` at load) |

@@ -14,6 +14,8 @@ piney-desktop.workspace = true
 piney-input.workspace = true
 piney-draw.workspace = true
 piney-game = { path = "../piney-game", default-features = false }
+# The port's rules: Fortune Wire at hand on (as the Vita).
+piney-rules = { path = "../piney-rules" }
 # The game's sound, rendered by android-step's own thread into AAudio.
 piney-audio = { path = "../piney-audio", default-features = false }
 # Movies: their pictures shown from the decoder's planes.

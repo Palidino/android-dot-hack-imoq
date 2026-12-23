@@ -121,6 +121,15 @@ how it fits together.
   emulator: both warnings over the paused game, the game going on after.
   Not seen: a real conflict, a real relink.
 
+- Controls from the Vita (2026-12-23, vita-dothack 89611366): R3
+  lock-on (`nolockon` flag), D-pad item shortcuts, L1 + face skill
+  shortcuts, L1 + D-pad party orders, R1 sprint, Fortune Wire at hand
+  (`port_rules` at boot); README's added-controls section copied. Touch
+  L3 / R3 added (row below the shoulders; Kenney's `playstation_button_l3`
+  / `r3`, atlas tiles 17-18, ring now 19). On the emulator: L3 / R3 give
+  0x0200 / 0x0400, L1 held turns the camera with nothing set. Not tried:
+  the shortcuts / orders / sprint themselves on Android.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
@@ -138,6 +147,9 @@ how it fits together.
 - 2026-12-21: from vita-dothack 8fbd6021 (`git diff 1f2eb1aa 8fbd6021 --
   piney_apples ':!piney_apples/crates/vita-step'` applied; vita-step
   rsynced).
+- 2026-12-23: vita-dothack 03ef204e..89611366 (`git diff 03ef204e HEAD
+  -- piney_apples ':!piney_apples/crates/vita-step'` applied; vita-step
+  rsynced): the added controls, Fortune Wire at hand.
 - 2026-12-23: vita-dothack's uncommitted tree over 8fbd6021 (`git diff --
   piney_apples ':!piney_apples/crates/vita-step'` applied; vita-step
   rsynced): cross-save conflicts, relink, warnings.

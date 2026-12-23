@@ -302,6 +302,11 @@ fn shot_flag() -> PathBuf {
     data("shot")
 }
 
+/// Flag file: the port's R3 lock-on off (`piney_game::LOCK_ON`).
+fn no_lock_on() -> PathBuf {
+    data("nolockon")
+}
+
 /// Flag file: no shadows (for timing them).
 fn no_shadows() -> PathBuf {
     data("noshadows")
@@ -568,6 +573,7 @@ fn skip_undrawn() {
     piney_desktop::SHADOWS_DRAWN.store(false, Relaxed);
     // The shadow volumes go to the GPU unbuilt (gl_shadows) instead.
     piney_desktop::GPU_SHADOWS.store(!no_shadows().exists(), Relaxed);
+    piney_game::LOCK_ON.store(!no_lock_on().exists(), Relaxed);
     piney_desktop::soft::batch::DRAW_FRAME_READS.store(!no_reads().exists(), Relaxed);
     // Timing pieces of them: `shadow-skipN` (gl_draw's shadows::SKIP).
     for n in 1..4u8 {
@@ -1167,5 +1173,18 @@ pub(crate) fn boot(disc: &Path) -> Result<(Session, Arc<Archive>), String> {
     } else {
         Session::after_logos(PathBuf::from(disc), archive.clone(), true, Some(card()), true, 0, None)?
     };
+    let mut session = session;
+    piney_game::Mode::set_rules(&mut session, &port_rules());
     Ok((session, archive))
+}
+
+/// The port's rules (piney-rules) as the Vita plays: each its default,
+/// and Fortune Wire at hand on (the action button on a trapped chest uses a
+/// Fortune Wire from the bag first). There is no settings page to change
+/// them.
+pub fn port_rules() -> piney_rules::Config {
+    let mut c = piney_rules::Config::default();
+    c.apply_line(&piney_rules::Config::line(piney_rules::bundled::fortune_wire::ID, true))
+        .expect("fortune_wire is a bundled rule");
+    c
 }

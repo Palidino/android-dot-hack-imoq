@@ -9,7 +9,8 @@
 //! screen's density, kept between 9% and 16% of the screen's height):
 //! the two sides mirror each other: the d-pad bottom left and the face
 //! buttons bottom right, each stick beside them towards the middle; L1 /
-//! L2 and R1 / R2 in the top corners; SELECT and START at the top's middle.
+//! L2 and R1 / R2 in the top corners, L3 / R3 (the stick clicks) a row
+//! below them; SELECT and START at the top's middle.
 //!
 //! - The sticks float: a finger that comes down on its half of the screen
 //!   anywhere but a button takes that side's stick, centred where it
@@ -73,8 +74,10 @@ const T_R1: u32 = 13;
 const T_R2: u32 = 14;
 const T_START: u32 = 15;
 const T_SELECT: u32 = 16;
+const T_L3: u32 = 17;
+const T_R3: u32 = 18;
 /// A ring for a stick's base, drawn here at load (no file).
-const T_RING: u32 = 17;
+const T_RING: u32 = 19;
 
 /// How opaque the controls are, a held one, and a stick no finger has
 /// (it shows where a thumb would find it, and little more).
@@ -108,17 +111,21 @@ const FACE_BUTTONS: [(f32, f32, u32, Buttons); 4] = [
     (0.0, -0.95, T_TRIANGLE, Buttons::TRIANGLE),
 ];
 /// The small buttons: place, size (in `s`), tile, button.
-const SMALL: [(At, f32, u32, Buttons); 6] = [
+const SMALL: [(At, f32, u32, Buttons); 8] = [
     (at(0.8, 0.7, false, false), 1.2, T_L2, Buttons::L2),
     (at(2.1, 0.7, false, false), 1.2, T_L1, Buttons::L1),
     (at(0.8, 0.7, true, false), 1.2, T_R2, Buttons::R2),
     (at(2.1, 0.7, true, false), 1.2, T_R1, Buttons::R1),
+    // The stick clicks, a row below, between L2 and L1 (R1 and R2): clear
+    // of SELECT and START however narrow the screen.
+    (at(1.45, 1.95, false, false), 1.1, T_L3, Buttons::L3),
+    (at(1.45, 1.95, true, false), 1.1, T_R3, Buttons::R3),
     // From the middle: negative x is left of it (see `place`).
     (at(-0.75, 0.6, false, false), 1.1, T_SELECT, Buttons::SELECT),
     (at(0.75, 0.6, false, false), 1.1, T_START, Buttons::START),
 ];
 /// SELECT and START are placed from the screen's middle.
-const MIDDLE: [bool; 6] = [false, false, false, false, true, true];
+const MIDDLE: [bool; 8] = [false, false, false, false, false, false, true, true];
 
 /// A stick's base radius and how far its finger reaches full tilt (in
 /// `s`).
