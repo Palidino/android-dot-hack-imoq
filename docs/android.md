@@ -93,8 +93,8 @@ is false and the batch places models on the CPU, as before GPU models
   Prompts (CC0), `port/android/art/touch/`, put in one atlas by
   `build.sh`. Hidden after a gamepad is used; never with `notouch`.
   The sides mirror (d-pad / face buttons in the bottom corners, the
-  sticks beside them; L3 / R3 a row below L2-L1 / R1-R2, clear of
-  SELECT / START on any width). The sticks float: a new finger off every button
+  sticks beside them; L3 / R3 beside L1 / R1, moved outwards on a narrow
+  screen to keep half a unit clear of SELECT / START). The sticks float: a new finger off every button
   takes its half's stick, centred where it landed, until it lifts.
 - Frame clock: phones refresh at 60, 90 or 120 Hz, so the swap interval
   cannot pace the game as on the consoles. `present::swap` sleeps to each

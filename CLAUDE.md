@@ -125,7 +125,7 @@ how it fits together.
   lock-on (`nolockon` flag), D-pad item shortcuts, L1 + face skill
   shortcuts, L1 + D-pad party orders, R1 sprint, Fortune Wire at hand
   (`port_rules` at boot); README's added-controls section copied. Touch
-  L3 / R3 added (row below the shoulders; Kenney's `playstation_button_l3`
+  L3 / R3 added (beside L1 / R1, kept clear of SELECT / START; Kenney's `playstation_button_l3`
   / `r3`, atlas tiles 17-18, ring now 19). On the emulator: L3 / R3 give
   0x0200 / 0x0400, L1 held turns the camera with nothing set. Not tried:
   the shortcuts / orders / sprint themselves on Android.

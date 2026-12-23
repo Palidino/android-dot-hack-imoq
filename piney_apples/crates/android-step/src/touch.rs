@@ -9,8 +9,8 @@
 //! screen's density, kept between 9% and 16% of the screen's height):
 //! the two sides mirror each other: the d-pad bottom left and the face
 //! buttons bottom right, each stick beside them towards the middle; L1 /
-//! L2 and R1 / R2 in the top corners, L3 / R3 (the stick clicks) a row
-//! below them; SELECT and START at the top's middle.
+//! L2 and R1 / R2 in the top corners, L3 / R3 (the stick clicks) beside
+//! them; SELECT and START at the top's middle.
 //!
 //! - The sticks float: a finger that comes down on its half of the screen
 //!   anywhere but a button takes that side's stick, centred where it
@@ -116,14 +116,17 @@ const SMALL: [(At, f32, u32, Buttons); 8] = [
     (at(2.1, 0.7, false, false), 1.2, T_L1, Buttons::L1),
     (at(0.8, 0.7, true, false), 1.2, T_R2, Buttons::R2),
     (at(2.1, 0.7, true, false), 1.2, T_R1, Buttons::R1),
-    // The stick clicks, a row below, between L2 and L1 (R1 and R2): clear
-    // of SELECT and START however narrow the screen.
-    (at(1.45, 1.95, false, false), 1.1, T_L3, Buttons::L3),
-    (at(1.45, 1.95, true, false), 1.1, T_R3, Buttons::R3),
+    // The stick clicks, beside L1 / R1 towards the middle (moved in no
+    // further than SELECT / START allow: see `place`).
+    (at(L3_X, 0.7, false, false), 1.0, T_L3, Buttons::L3),
+    (at(L3_X, 0.7, true, false), 1.0, T_R3, Buttons::R3),
     // From the middle: negative x is left of it (see `place`).
     (at(-0.75, 0.6, false, false), 1.1, T_SELECT, Buttons::SELECT),
     (at(0.75, 0.6, false, false), 1.1, T_START, Buttons::START),
 ];
+/// L3 / R3 from their edges (in `s`); nearer than this on a narrow screen.
+const L3_X: f32 = 3.3;
+
 /// SELECT and START are placed from the screen's middle.
 const MIDDLE: [bool; 8] = [false, false, false, false, false, false, true, true];
 
@@ -178,6 +181,9 @@ fn unit(height_px: f32) -> f32 {
 
 /// `a` on a screen `aspect` wide and 1 high, top-left origin, `s` the unit.
 fn place(a: At, middle: bool, aspect: f32, s: f32) -> (f32, f32) {
+    // L3 / R3 kept half a unit clear of SELECT / START (their outer edges
+    // 1.3 from the middle), but never over L1 / R1.
+    let a = if a.x == L3_X && !middle { At { x: L3_X.min(aspect / 2.0 / s - 2.3).max(2.95), ..a } } else { a };
     let x = if middle {
         aspect / 2.0 + a.x * s
     } else if a.right {

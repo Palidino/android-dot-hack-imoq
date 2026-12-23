@@ -130,8 +130,8 @@ Start** quits.
 Without a gamepad, a PS2 pad is drawn over the picture, the two sides
 mirrored: the D-pad bottom left and the face buttons bottom right, each
 stick beside them towards the middle, L1 / L2 and R1 / R2 in the top
-corners with L3 / R3 (the stick clicks) just below them, Select and Start
-at the top. The sticks float: put a thumb down
+corners with L3 / R3 (the stick clicks) beside them, Select and Start
+at the top's middle. The sticks float: put a thumb down
 anywhere on a half of the screen that isn't a button and that side's stick
 centres there, following the thumb until it lifts. A finger between two
 face buttons presses both; a thumb in the gap among them presses nothing
