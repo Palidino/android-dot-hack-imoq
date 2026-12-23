@@ -137,6 +137,10 @@ how it fits together.
   cross saves outside the hash), learned skills (START in OPTION; START
   in Skills: best first). Built; not run on Android (the Vita tested it).
 
+- Kite's bag 90 (2026-12-23, vita-dothack 5f8d2ae9, shared code only):
+  items 41-90 in the slot's rules sidecar (`dhdataNN.rules`, in the save
+  folder, so cross saves carry it). Built; not run on Android.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
@@ -164,3 +168,5 @@ how it fits together.
   05ce1a9a -- piney_apples ':!piney_apples/crates/vita-step'` applied;
   vita-step had no changes; the Vita's uncommitted work left out):
   learned skills, D-pad items shown, shortcuts in the save folder.
+- 2026-12-23: vita-dothack 05ce1a9a..5f8d2ae9 (same method; vita-step
+  unchanged): Kite's bag of 90.
