@@ -193,7 +193,9 @@ and a failure (once until one goes through) or a refused token pauses the
 game: the draw thread reads the frame just drawn (`Renderer::read`, then
 `present::screen_picture`, its middle 16:9), swaps it, and shows the
 screen over it darkened (`Ui::over`), the sound held (`sound::hold`);
-"Not this session" stops the warnings. A file `cloudwarn` in the app's
+Each is Yes / No as on the Vita: Yes relinks, or tries the
+upload again; No stops the warnings until the game restarts (the retries
+go on). A file `cloudwarn` in the app's
 folder (`offline` or `relink`) shows one 20 s in, to test (adb's files
 need `chmod 666` for the app to read them).
 

@@ -420,43 +420,66 @@ fn tz_offset() -> Option<i64> {
 /// refused token, relinking.
 pub fn warn_in_game(w: Warn, under: Vec<u8>) {
     let mut ui = Ui::over(under);
-    let ui = &mut ui;
+    warn_on(&mut ui, w);
+}
+
+fn warn_on(ui: &mut Ui, w: Warn) {
     match w {
         Warn::Relink => {
             let msg = "Cross saves: GitHub no longer accepts this device's sign-in (it expired or was revoked), so \
-                       your last save is only on this device.\n\nThe game is paused. Relink now?";
-            match choose(ui, msg, ["Relink now", "Later", "Not this session"]) {
-                1 => {
-                    if link_account(ui, true) {
-                        let report = working(ui, "Uploading your saves", || match cloud().link() {
-                            Some(l) => cloud().push(&Api::new(l.token)),
-                            None => Err(Error::Other("not linked".into())),
-                        });
-                        match report {
-                            Ok(r) => {
-                                println!("android-step: cloud: relinked; {}", r.said());
-                                note(ui, "Relinked. Your saves are up to date on GitHub.", 3);
-                            }
-                            Err(e) => tell(
-                                ui,
-                                &format!(
-                                    "Relinked, but the upload failed: {}.\n\nIt is tried again after your next save.",
-                                    short(&e.to_string())
-                                ),
-                            ),
+                       your last save is only on this device.\n\nThe game is paused. Relink now?\n(No: no more \
+                       warnings until the game restarts.)";
+            if yes(ui, msg) {
+                if link_account(ui, true) {
+                    let report = working(ui, "Uploading your saves", || match cloud().link() {
+                        Some(l) => cloud().push(&Api::new(l.token)),
+                        None => Err(Error::Other("not linked".into())),
+                    });
+                    match report {
+                        Ok(r) => {
+                            println!("android-step: cloud: relinked; {}", r.said());
+                            note(ui, "Relinked. Your saves are up to date on GitHub.", 3);
                         }
+                        Err(e) => tell(
+                            ui,
+                            &format!(
+                                "Relinked, but the upload failed: {}.\n\nIt is tried again after your next save.",
+                                short(&e.to_string())
+                            ),
+                        ),
                     }
                 }
-                3 => QUIET.store(true, Ordering::Relaxed),
-                _ => {}
+            } else {
+                QUIET.store(true, Ordering::Relaxed);
             }
         }
         Warn::Failed(why) => {
             let msg = format!(
-                "Cross saves: your last save could not reach GitHub ({why}).\n\nIt is kept on this device and \
-                 uploads by itself once it gets through. The game is paused."
+                "Cross saves: your last save could not reach GitHub ({why}). It is kept on this device.\n\nThe \
+                 game is paused. Try again now?\n(No: it keeps trying every minute, with no more warnings until \
+                 the game restarts.)"
             );
-            if ui.dialog(&msg, &["OK", "Not this session"], || false) == 2 {
+            if yes(ui, &msg) {
+                let report = working(ui, "Uploading your saves", || match cloud().link() {
+                    Some(l) => cloud().push(&Api::new(l.token)),
+                    None => Err(Error::Other("not linked".into())),
+                });
+                match report {
+                    Ok(r) => {
+                        FAILED_TOLD.store(false, Ordering::Relaxed);
+                        println!("android-step: cloud: tried again; {}", r.said());
+                        note(ui, "Uploaded. Your saves are up to date on GitHub.", 3);
+                    }
+                    Err(Error::Unauthorized) => warn_on(ui, Warn::Relink),
+                    Err(e) => tell(
+                        ui,
+                        &format!(
+                            "Still could not reach GitHub ({}).\n\nIt keeps trying every minute while you play.",
+                            short(&e.to_string())
+                        ),
+                    ),
+                }
+            } else {
                 QUIET.store(true, Ordering::Relaxed);
             }
         }

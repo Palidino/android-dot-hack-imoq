@@ -115,7 +115,9 @@ how it fits together.
 - Cloud from the Vita (2026-12-23, its uncommitted work over 8fbd6021):
   piney-cloud (conflict text with slots / play time, `relink`), vita-step
   copied; android-step's `cloud.rs` with the new wording, relink, retries,
-  and the game paused under a warning (`cloudwarn` file to test). On the
+  and the game paused under a warning, Yes / No as on the Vita (Yes:
+  relink, or try the upload again; No: quiet until a restart; `cloudwarn`
+  file to test). On the
   emulator: both warnings over the paused game, the game going on after.
   Not seen: a real conflict, a real relink.
 
