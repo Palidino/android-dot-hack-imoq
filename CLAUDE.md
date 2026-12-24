@@ -141,6 +141,10 @@ how it fits together.
   items 41-90 in the slot's rules sidecar (`dhdataNN.rules`, in the save
   folder, so cross saves carry it). Built; not run on Android.
 
+- Shortcut lists (2026-12-23, vita-dothack eb618973, shared code only):
+  items / skills / orders listed in stacks clear of a third member's
+  panel, D-pad directions drawn as triangles. Built; not run on Android.
+
 ## Next
 
 1. A real phone with a real controller: sticks, triggers, buttons by
@@ -170,3 +174,5 @@ how it fits together.
   learned skills, D-pad items shown, shortcuts in the save folder.
 - 2026-12-23: vita-dothack 05ce1a9a..5f8d2ae9 (same method; vita-step
   unchanged): Kite's bag of 90.
+- 2026-12-23: vita-dothack 5f8d2ae9..eb618973 (same method; vita-step
+  unchanged): shortcut lists stacked, D-pad triangles.
